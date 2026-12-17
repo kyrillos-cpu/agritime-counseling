@@ -73,7 +73,7 @@ async function post(body) {
 }
 function queue(op) {
   const q = box(), last = q[q.length - 1];
-  op.id = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+  op.qid = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
   const one = x => x && x.action === 'saveDays' && x.items.length === 1 ? x.fid + '|' + x.items[0].crop + '|' + x.items[0].date : null;
   if (!sending && one(op) && one(last) === one(op)) q[q.length - 1] = op; else q.push(op);
   if (!LS.set('ag_outbox', q)) alert('الموبايل مفيهوش مساحة يحفظ التعديل. وصّل نت وسيب الأب مفتوح لحد ما يتبعت.');
@@ -85,7 +85,7 @@ async function flush() {
   sending = true; syncUI();
   try {
     await post({ action: 'batch', ops });
-    const ids = new Set(ops.map(o => o.id)); LS.set('ag_outbox', box().filter(o => !ids.has(o.id))); lastErr = ''; noNet = false;
+    const ids = new Set(ops.map(o => o.qid)); LS.set('ag_outbox', box().filter(o => !ids.has(o.qid))); lastErr = ''; noNet = false;
   } catch (e) { noNet = e instanceof TypeError; lastErr = noNet ? '' : e.message; sending = false; syncUI(); return; }
   sending = false; syncUI(); if (box().length) flush();
 }
