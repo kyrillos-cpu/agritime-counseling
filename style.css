@@ -89,3 +89,12 @@ button.tfn{display:block;width:100%;border:0;background:none;text-align:right;fo
 .card h3{font-size:14.5px;font-weight:800;margin:14px 0 6px}
 #home{display:block;width:calc(100% - 20px);margin:0 10px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#d5e6df;font-size:16px;font-weight:700;min-height:46px}#home.on{background:var(--ac);color:#2b1c00;font-weight:800}
 #app>header{padding-bottom:10px}#app{background:linear-gradient(var(--gd),var(--gd)) top/100% 170px no-repeat}#farms{padding-top:8px}main{background:var(--bg);max-width:none}main>*{max-width:876px;margin-inline:auto}
+/* سان مارك (عرض بس) */
+#farms button.smt{background:rgba(249,168,37,.18);color:#ffe2a6}#farms button.smt.on{background:#fff;color:var(--gd)}
+.smb{display:inline-block;font-size:12px;font-weight:700;border-radius:8px;padding:1px 8px;background:#fff3d6;color:#7a4b00;vertical-align:middle}
+.smh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.smh h2{margin:0}
+.smr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.smrng{grid-template-columns:34px minmax(0,1fr) 34px}.smrng input{width:100%}
+.smc{border-top:1px solid #e6edea;padding-top:8px}.smc:first-of-type{border-top:0;padding-top:0}.smi{margin-top:8px}
+.smerr{color:#b3261e}
+.smv{margin-top:10px}.smt2{border-collapse:collapse;width:max-content;min-width:100%}.smt2 th,.smt2 td{white-space:nowrap;text-align:center}.smt2 td:first-child,.smt2 th:first-child{text-align:right;position:sticky;right:0;background:#fff}.smt2 th small{display:block;font-weight:500;color:var(--mut);font-size:11px}.smtt td{font-weight:800;background:var(--acl)}

@@ -154,21 +154,24 @@ const rngBar = () => `<div class="card"><div class="rng"><button class="btn sec"
 const TABS = [['notes', 'ملاحظات'], ['prog', 'البرنامج'], ['week', 'الأسبوع'], ['send', 'إرسال'], ['tot', 'الإجمالي'], ['set', 'إعدادات']];
 function render(keep) {
   const y = scrollY; fix();
-  $('#farms').innerHTML = S.farms.map(f => `<button role="tab" aria-selected="${f.id === S.fid && S.tab !== 'home'}" class="${f.id === S.fid && S.tab !== 'home' ? 'on' : ''}" data-fid="${esc(f.id)}">${esc(f.name)}</button>`).join('') + '<button class="add" data-fid="+" aria-label="إضافة مزرعة">＋</button>';
+  const inF = !['home', 'sm'].includes(S.tab); // سان مارك تاب عرض بس جاي من أب St.mark (sanmark.js)
+  $('#farms').innerHTML = S.farms.map(f => `<button role="tab" aria-selected="${f.id === S.fid && inF}" class="${f.id === S.fid && inF ? 'on' : ''}" data-fid="${esc(f.id)}">${esc(f.name)}</button>`).join('') + smTab() + '<button class="add" data-fid="+" aria-label="إضافة مزرعة">＋</button>';
   // الرئيسية لكل المزارع، فتابات المزرعة بتظهر بس لما تختار مزرعة
-  $('#home').className = S.tab === 'home' ? 'on' : ''; $('#home').setAttribute('aria-pressed', S.tab === 'home'); $('#nav').hidden = S.tab === 'home';
+  $('#home').className = S.tab === 'home' ? 'on' : ''; $('#home').setAttribute('aria-pressed', S.tab === 'home'); $('#nav').hidden = !inF;
   $('#nav').innerHTML = TABS.map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('');
   const v = $('#view'), f = farm();
-  if (!f) v.innerHTML = '<div class="card">ضيف أول مزرعة من علامة ＋ فوق.</div>';
+  if (S.tab === 'sm') vSM(v);
+  else if (!f) v.innerHTML = '<div class="card">ضيف أول مزرعة من علامة ＋ فوق.</div>';
   else if (!f.crops.length && !['home', 'set', 'notes'].includes(S.tab)) v.innerHTML = `<div class="card"><h2>${esc(farmTitle(f))}</h2><p>لسه مفيش محاصيل متسجلة للمزرعة دي. ضيف المحاصيل ومساحاتها الأول.</p><button class="btn" data-act="goset">إضافة محاصيل</button></div>`;
   else ({ home: vHome, notes: vNotes, prog: vProg, week: vWeek, send: vSend, tot: vTot, set: vSet })[S.tab](v, f);
   scrollTo(0, keep ? y : 0);
 }
 $('#farms').onclick = e => {
   const b = e.target.closest('[data-fid]'); if (!b) return; commit(); if (!leaveSet()) return;
+  if (b.dataset.fid === 'SM') { S.tab = 'sm'; SM.day = today(); render(); smLoad(); return; }
   if (b.dataset.fid === '+') { const name = (prompt('اسم المزرعة الجديدة:') || '').trim(); if (!name) return; if (S.farms.some(f => norm(f.name) === norm(name))) { toast('المزرعة دي موجودة'); return; }
     const f = { id: 'F' + Date.now().toString(36).toUpperCase(), name, contact: '', phone: '', crops: [] }; S.farms.push(f); S.fid = f.id; S.tab = 'set'; queue({ action: 'saveFarm', farm: { id: f.id, name, contact: '', phone: '' }, crops: [], ren: {} }); }
-  else { S.fid = b.dataset.fid; if (S.tab === 'home') S.tab = 'week'; }
+  else { S.fid = b.dataset.fid; if (S.tab === 'home' || S.tab === 'sm') S.tab = 'week'; }
   LS.set('ag_fid', S.fid); S.crop = ''; loadRange(); render();
 };
 $('#home').onclick = () => { commit(); if (!leaveSet()) return; S.tab = 'home'; render(); };
@@ -320,7 +323,7 @@ function homeTotals() {
 function todayAll() {
   const t = today();
   return `<div class="card"><h2>تشغيل اليوم — ${dayName(t)} ${dm(t)}</h2>${S.farms.map(f => { const cs = f.crops.filter(c => work(get(c.name, t, f.id)));
-    return `<div class="tf"><button class="tfn" data-act="gofarm" data-f="${esc(f.id)}">${esc(farmTitle(f))} ‹</button>${cs.length ? cs.map(c => `<div class="tfc"><b>${esc(c.name)}</b><div>${tags(get(c.name, t, f.id))}</div></div>`).join('') : '<div class="mut">مفيش شغل مسجل النهارده</div>'}</div>`; }).join('')}</div>`;
+    return `<div class="tf"><button class="tfn" data-act="gofarm" data-f="${esc(f.id)}">${esc(farmTitle(f))} ‹</button>${cs.length ? cs.map(c => `<div class="tfc"><b>${esc(c.name)}</b><div>${tags(get(c.name, t, f.id))}</div></div>`).join('') : '<div class="mut">مفيش شغل مسجل النهارده</div>'}</div>`; }).join('')}${smToday()}</div>`;
 }
 function selBox(f) {
   const x = S.sel; if (!x || x.fid !== f.id || !days().includes(x.d) || !f.crops.some(c => c.name === x.c)) return '<p class="mut">دوس على أي يوم في الجدول يظهرلك برنامجه هنا.</p>';
