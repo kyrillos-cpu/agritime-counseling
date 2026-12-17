@@ -119,14 +119,20 @@ function smDayView() {
   const tot = fT.size || sT.size ? `<h3>إجمالي اليوم</h3><div>${[...fT].map(([n, q]) => `<span class="tg f">${esc(n)}: ${fmt(q)} كجم</span>`).join('')}${[...sT].map(([k, q]) => { const [n, u] = k.split('|'); return `<span class="tg s">${esc(n)}: ${smB(q, u)}</span>`; }).join('')}</div>` : '';
   const k0 = Math.floor(diff(SM.d.start, d) / 7), ws = plus(SM.d.start, k0 * 7), W = Array.from({ length: 7 }, (_, i) => plus(ws, i));
   const grid = `<div class="tw"><table class="grid gw" style="--n:7"><tr><th>المحصول</th>${W.map(x => `<th class="${x === t ? 'today' : ''}">${dayName(x).replace('ال', '')}<small>${dm(x)}</small></th>`).join('')}</tr>
-    ${crops.map(c => `<tr><td>${esc(c.name)}</td>${W.map(x => { const o = smOf(c.name, x); return `<td class="${x === t ? 'today' : ''} ${x === d ? 'sel' : ''}"><button data-act="smday" data-d="${x}" aria-pressed="${x === d}" aria-label="${esc(c.name)} ${dm(x)}">${o && o.irr ? '<i class="dot i"></i>' : ''}${o && o.f.length ? '<i class="dot f"></i>' : ''}${o && o.s.length ? '<i class="dot s"></i>' : ''}${o && o.m ? '<i class="dot m"></i>' : ''}</button></td>`; }).join('')}</tr>`).join('')}</table></div>
-    <div class="lg"><span><i class="dot i"></i> ري</span><span><i class="dot f"></i> تسميد</span><span><i class="dot s"></i> رش</span><span><i class="dot m"></i> ميكانيكي</span></div>`;
+    ${crops.map(c => `<tr><td>${esc(c.name)}</td>${W.map(x => { const o = smOf(c.name, x); return `<td class="${x === t ? 'today' : ''} ${SM.sel && SM.sel.c === c.name && SM.sel.d === x ? 'sel' : ''}"><button data-act="smday" data-c="${esc(c.name)}" data-d="${x}" aria-pressed="${!!(SM.sel && SM.sel.c === c.name && SM.sel.d === x)}" aria-label="${esc(c.name)} ${dm(x)}">${o && o.irr ? '<i class="dot i"></i>' : ''}${o && o.f.length ? '<i class="dot f"></i>' : ''}${o && o.s.length ? '<i class="dot s"></i>' : ''}${o && o.m ? '<i class="dot m"></i>' : ''}</button></td>`; }).join('')}</tr>`).join('')}</table></div>
+    <div class="lg"><span><i class="dot i"></i> ري</span><span><i class="dot f"></i> تسميد</span><span><i class="dot s"></i> رش</span><span><i class="dot m"></i> ميكانيكي</span></div>${smSelBox(W)}`;
   return `<div class="card"><div class="rng smrng"><button class="btn sec" data-act="smprev" aria-label="اليوم اللي قبله">‹</button><div><label for="smd">اليوم</label><input type="date" id="smd" value="${d}"></div><button class="btn sec" data-act="smnext" aria-label="اليوم اللي بعده">›</button></div>
     <div class="rngt">${dayName(d)} ${dmy(d)}${d === t ? ' — النهارده' : ` — <button class="link" data-act="smtoday">ارجع للنهارده</button>`}</div></div>
   <div class="card"><h2>تشغيل ${d === t ? 'اليوم' : 'يوم ' + dm(d)}</h2>${has.length ? has.map(c => `<div class="tfc smc"><b>${esc(c.name)}</b>${c.area ? ` <span class="mut">${fmt(c.area)} فدان</span>` : ''}<div>${smTags(smOf(c.name, d), c.area)}</div></div>`).join('') : '<div class="mut">مفيش شغل مسجل في اليوم ده.</div>'}
     ${idle.length && has.length ? `<div class="mut smi">مفيش شغل في: ${idle.map(c => esc(c.name)).join('، ')}</div>` : ''}${tot}</div>
   <div class="card"><h2>الأسبوع</h2>${grid}</div>
   <div class="card"><button class="link" data-act="smout">فصل St.mark عن الموبايل ده</button></div>`;
+}
+// تفاصيل الخلية اللي اتداس عليها في جدول الأسبوع: بتظهر تحت الجدول على طول
+function smSelBox(W) {
+  const x = SM.sel; if (!x || !W.includes(x.d) || !SM.d.crops.some(c => c.name === x.c)) return '<p class="mut">دوس على أي يوم في الجدول يظهرلك برنامجه هنا.</p>';
+  const o = smOf(x.c, x.d);
+  return `<div class="selb"><h2>${esc(x.c)} — ${dayName(x.d)} ${dm(x.d)}</h2>${smWork(o) || (o && (o.st || o.nt)) ? `<div>${smTags(o, smArea(x.c))}</div>` : '<div class="mut">مفيش برنامج مسجل في اليوم ده.</div>'}</div>`;
 }
 // الإجمالي بنفس حساب أب St.mark: الموسم = 52 أسبوع من تاريخ بداية البرنامج
 function smTotals() {
@@ -195,7 +201,7 @@ document.getElementById('view').addEventListener('click', e => {
   if (a === 'gosm') { S.tab = 'sm'; SM.day = today(); render(); smLoad(); }
   else if (a === 'smre') smLoad(true);
   else if (a === 'smgo') smConnect();
-  else if (a === 'smday') { SM.day = b.dataset.d; const w = document.querySelector('#view .tw'), x = w ? w.scrollLeft : 0; render(true); const n = document.querySelector('#view .tw'); if (n) n.scrollLeft = x; }
+  else if (a === 'smday') { SM.sel = { c: b.dataset.c, d: b.dataset.d }; const w = document.querySelector('#view .gw'), x = w ? w.closest('.tw').scrollLeft : 0; render(true); const n = document.querySelector('#view .gw'); if (n) n.closest('.tw').scrollLeft = x; const q = document.querySelector('#view .selb'); if (q) q.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   else if (a === 'smprev' || a === 'smnext') { SM.day = plus(SM.day || today(), a === 'smprev' ? -1 : 1); render(true); }
   else if (a === 'smtoday') { SM.day = today(); render(true); }
   else if (a === 'smvday' || a === 'smvtot') { SM.v = a === 'smvtot' ? 'tot' : 'day'; render(true); }
