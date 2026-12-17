@@ -86,3 +86,4 @@ details.card>summary{cursor:pointer;font-weight:800;min-height:28px}.pn{backgrou
 .grid td button{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:3px;padding:0 4px}.grid .dot{margin:0}
 nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{flex:1 0 auto;padding:8px 3px 6px;font-size:12px}
 button.tfn{display:block;width:100%;border:0;background:none;text-align:right;font-size:16px;padding:4px 0;min-height:38px}
+.card h3{font-size:14.5px;font-weight:800;margin:14px 0 6px}

@@ -23,7 +23,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 /* ================= البيانات ================= */
 const NF = 6, NS = 6, SU = ['مل', 'لتر', 'جم', 'كجم'], ELS = ['N', 'P₂O₅', 'K₂O', 'CaO', 'MgO'];
 let API = LS.get('ag_api', '');
-const S = { farms: [], items: [], stages: [], notes: [], nAll: false, prog: new Map(), fid: LS.get('ag_fid', ''), tab: 'home', crop: '', from: '', to: '', totAll: false, optTot: true, optAct: true };
+const S = { farms: [], items: [], stages: [], notes: [], hAll: true, hf: '', ht: '', prog: new Map(), fid: LS.get('ag_fid', ''), tab: 'home', crop: '', from: '', to: '', totAll: false, optTot: true, optAct: true };
 const key = (f, c, d) => f + '|' + c + '|' + d;
 const farm = () => S.farms.find(f => f.id === S.fid);
 const farmTitle = f => /^مزرع/.test(f.name) ? f.name : 'مزرعة ' + f.name;
@@ -298,7 +298,22 @@ function editNote(n) {
 
 /* ================= الأسبوع ================= */
 // الرئيسية: شغل النهارده في كل المزارع
-function vHome(v) { v.innerHTML = todayAll(); }
+function vHome(v) { v.innerHTML = todayAll() + homeTotals(); }
+function homeTotals() {
+  if (!S.hf) { const t = today(); S.hf = plus(t, -((parse(t).getDay() + 1) % 7)); S.ht = plus(S.hf, 6); }
+  const test = S.hAll ? () => true : d => d >= S.hf && d <= S.ht, T = S.farms.map(f => [f, totals(f, test)]), F = new Map(), P = new Map(), noK = new Set(), noA = [];
+  T.forEach(([f, t]) => {
+    t.F.forEach((x, n) => { const q = sum(x.by); if (!q) return; const m = F.get(n) || { n, u: x.u, by: {} }; m.by[f.id] = q; F.set(n, m); });
+    t.P.forEach((x, k) => { const m = P.get(k) || { n: x.n, u: x.u, by: {} }; m.by[f.id] = sum(x.by); P.set(k, m); });
+    t.noK.forEach(n => noK.add(n)); f.crops.forEach(c => { if (!c.area && [...t.F.values()].some(x => c.name in x.per)) noA.push(`${c.name} (${f.name})`); });
+  });
+  const val = (q, u) => big(q, u), table = (M, h) => { const R = [...M.values()].sort((a, b) => a.n.localeCompare(b.n, 'ar')), fs = S.farms.filter(f => R.some(x => f.id in x.by));
+    return R.length ? `<div class="tw"><table><tr><th>${h}</th>${fs.map(f => `<th>${esc(f.name)}</th>`).join('')}<th class="tot">الإجمالي</th></tr>${R.map(x => `<tr><td>${esc(x.n)}</td>${fs.map(f => `<td>${f.id in x.by ? val(x.by[f.id], x.u) : '<span class="mut">–</span>'}</td>`).join('')}<td class="tot">${val(sum(x.by), x.u)}</td></tr>`).join('')}</table></div>` : '<div class="mut">مفيش حاجة مسجلة في الفترة دي.</div>'; };
+  return `<div class="card"><h2>الإجماليات</h2><div class="chips" style="margin-bottom:8px"><button class="${S.hAll ? 'on' : ''}" data-act="ha">كل المسجل</button><button class="${S.hAll ? '' : 'on'}" data-act="hr">فترة محددة</button></div>
+    ${S.hAll ? '' : `<div class="r2" style="margin-bottom:10px"><div><label for="hf">من</label><input type="date" id="hf" value="${S.hf}"></div><div><label for="ht">إلى</label><input type="date" id="ht" value="${S.ht}"></div></div>`}
+    <h3 class="cf">إجمالي التسميد لكل مزرعة</h3>${table(F, 'السماد')}${noA.length ? `<p class="mut">مش محسوب لأن المساحة مش متسجلة: ${noA.map(esc).join('، ')}</p>` : ''}
+    <h3 class="cs">إجمالي الرش لكل مزرعة</h3>${table(P, 'الصنف')}${noK.size ? `<p class="mut">فيه رشات مش محسوبة لأن عدد الملوات ناقص: ${[...noK].map(esc).join('، ')}</p>` : ''}</div>`;
+}
 function todayAll() {
   const t = today();
   return `<div class="card"><h2>تشغيل اليوم — ${dayName(t)} ${dm(t)}</h2>${S.farms.map(f => { const cs = f.crops.filter(c => work(get(c.name, t, f.id)));
@@ -445,6 +460,7 @@ view.addEventListener('toggle', e => { const c = e.target; if (!c.matches || !c.
 view.addEventListener('input', e => { const t = e.target, c = t.closest('.day'); if (t.matches('.pki')) pkShow(t); else if (c) touch(c); else if (t.id === 'nx' || t.id === 'nc') LS.set(draftKey(), { text: $('#nx').value, crop: $('#nc').value }); else if (t.id === 'iq') itemList(t.value); else if (t.closest('#fset')) setDirty = true; });
 view.addEventListener('change', e => { const t = e.target;
   if (t.dataset.nd) { const x = S.notes.find(z => z.id === t.dataset.nd); commit(); x.done = t.checked; saveNote(x); render(true); return; }
+  if (t.id === 'hf' || t.id === 'ht') { if (!t.value) return; S[t.id] = t.value; if (S.ht < S.hf) { if (t.id === 'hf') S.ht = plus(S.hf, 6); else S.hf = S.ht; } render(true); return; }
   if (t.id === 'rf') { commit(); setRange(t.value, t.value && plus(t.value, diff(S.from, S.to))); } else if (t.id === 'rt') { commit(); if (t.value && t.value < S.from) { toast('النهاية لازم تكون بعد البداية'); t.value = S.to; } else setRange(S.from, t.value); }
   else if (t.id === 'oAct') { S.optAct = t.checked; render(true); } else if (t.id === 'oTot') { S.optTot = t.checked; render(true); }
   else if (t.dataset.k === 'stage' && t.value === '__new') { const n = (prompt('اسم المرحلة:') || '').trim(); if (n && !S.stages.includes(n)) { S.stages.push(n); queue({ action: 'addStage', name: n }); } if (n) t.add(new Option(n, n), t.options[t.options.length - 1]); t.value = n; touch(t.closest('.day')); } });
@@ -460,6 +476,7 @@ view.addEventListener('click', e => {
     gofarm: () => { S.fid = b.dataset.f; LS.set('ag_fid', S.fid); S.crop = ''; S.tab = 'week'; loadRange(); render(); },
     edit: () => { S.crop = b.dataset.c; S.tab = 'prog'; openD.add(key(S.fid, S.crop, b.dataset.d)); render(); const q = $(`.day[data-d="${b.dataset.d}"]`); if (q) q.scrollIntoView({ block: 'start' }); },
     nadd: addNote, nedit: () => editNote(S.notes.find(x => x.id === b.dataset.id)), share, dl: () => PF && download(PF.file, PF.file.name), xls: () => excel(f), txt: () => window.open('https://wa.me/' + waPhone(f.phone) + '?text=' + encodeURIComponent(waText(f)), '_blank', 'noopener'),
+    ha: () => { S.hAll = true; render(true); }, hr: () => { S.hAll = false; render(true); },
     tr: () => { S.totAll = false; render(); }, ta: () => { S.totAll = true; render(); }, addc: () => { setDirty = true; $('#crs').insertAdjacentHTML('beforeend', cRow()); $$('.cn').pop().focus(); }, delc: () => { setDirty = true; b.closest('.croprow').remove(); }, savef: () => saveFarm(f),
     delf: () => { if (!confirm(`تحذف ${farmTitle(f)} من الأب؟ البرنامج المسجل ليها بيفضل في الشيت.`)) return; S.farms = S.farms.filter(x => x !== f); queue({ action: 'deleteFarm', id: f.id }); S.fid = ''; setDirty = false; fix(); loadRange(); render(); },
     item: () => openItem(itemOf(b.dataset.n)), out: () => { if (box().length) return toast('فيه تعديلات لسه ماتبعتتش للشيت — وصّل نت الأول'); if (!confirm('تفصل الشيت عن الجهاز ده؟ هتحتاج الرابط عشان ترجع تدخل.')) return; LS.del('ag_api'); LS.del('ag_data'); API = ''; showLogin(); } }[b.dataset.act] || (() => {}))();
