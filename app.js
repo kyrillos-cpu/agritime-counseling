@@ -23,7 +23,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 /* ================= البيانات ================= */
 const NF = 6, NS = 6, SU = ['مل', 'لتر', 'جم', 'كجم'], ELS = ['N', 'P₂O₅', 'K₂O', 'CaO', 'MgO'];
 let API = LS.get('ag_api', '');
-const S = { farms: [], items: [], stages: [], notes: [], nAll: false, prog: new Map(), fid: LS.get('ag_fid', ''), tab: 'prog', crop: '', from: '', to: '', totAll: false, optTot: true, optAct: true };
+const S = { farms: [], items: [], stages: [], notes: [], nAll: false, prog: new Map(), fid: LS.get('ag_fid', ''), tab: 'home', crop: '', from: '', to: '', totAll: false, optTot: true, optAct: true };
 const key = (f, c, d) => f + '|' + c + '|' + d;
 const farm = () => S.farms.find(f => f.id === S.fid);
 const farmTitle = f => /^مزرع/.test(f.name) ? f.name : 'مزرعة ' + f.name;
@@ -151,22 +151,22 @@ const rngBar = () => `<div class="card"><div class="rng"><button class="btn sec"
   <button class="btn sec" data-act="next" aria-label="الفترة التالية">›</button></div><div class="rngt">${rngTxt()} — ${diff(S.from, S.to) + 1} يوم</div></div>`;
 
 /* ================= التنقل ================= */
-const TABS = [['notes', 'ملاحظات'], ['prog', 'البرنامج'], ['week', 'الأسبوع'], ['send', 'إرسال'], ['tot', 'الإجمالي'], ['set', 'إعدادات']];
+const TABS = [['home', 'الرئيسية'], ['notes', 'ملاحظات'], ['prog', 'البرنامج'], ['week', 'الأسبوع'], ['send', 'إرسال'], ['tot', 'الإجمالي'], ['set', 'إعدادات']];
 function render(keep) {
   const y = scrollY; fix();
-  $('#farms').innerHTML = S.farms.map(f => `<button role="tab" aria-selected="${f.id === S.fid}" class="${f.id === S.fid ? 'on' : ''}" data-fid="${esc(f.id)}">${esc(f.name)}</button>`).join('') + '<button class="add" data-fid="+" aria-label="إضافة مزرعة">＋</button>';
+  $('#farms').innerHTML = S.farms.map(f => `<button role="tab" aria-selected="${f.id === S.fid && S.tab !== 'home'}" class="${f.id === S.fid && S.tab !== 'home' ? 'on' : ''}" data-fid="${esc(f.id)}">${esc(f.name)}</button>`).join('') + '<button class="add" data-fid="+" aria-label="إضافة مزرعة">＋</button>';
   $('#nav').innerHTML = TABS.map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('');
   const v = $('#view'), f = farm();
   if (!f) v.innerHTML = '<div class="card">ضيف أول مزرعة من علامة ＋ فوق.</div>';
-  else if (!f.crops.length && !['set', 'notes', 'week'].includes(S.tab)) v.innerHTML = `<div class="card"><h2>${esc(farmTitle(f))}</h2><p>لسه مفيش محاصيل متسجلة للمزرعة دي. ضيف المحاصيل ومساحاتها الأول.</p><button class="btn" data-act="goset">إضافة محاصيل</button></div>`;
-  else ({ notes: vNotes, prog: vProg, week: vWeek, send: vSend, tot: vTot, set: vSet })[S.tab](v, f);
+  else if (!f.crops.length && !['home', 'set', 'notes'].includes(S.tab)) v.innerHTML = `<div class="card"><h2>${esc(farmTitle(f))}</h2><p>لسه مفيش محاصيل متسجلة للمزرعة دي. ضيف المحاصيل ومساحاتها الأول.</p><button class="btn" data-act="goset">إضافة محاصيل</button></div>`;
+  else ({ home: vHome, notes: vNotes, prog: vProg, week: vWeek, send: vSend, tot: vTot, set: vSet })[S.tab](v, f);
   scrollTo(0, keep ? y : 0);
 }
 $('#farms').onclick = e => {
   const b = e.target.closest('[data-fid]'); if (!b) return; commit(); if (!leaveSet()) return;
   if (b.dataset.fid === '+') { const name = (prompt('اسم المزرعة الجديدة:') || '').trim(); if (!name) return; if (S.farms.some(f => norm(f.name) === norm(name))) { toast('المزرعة دي موجودة'); return; }
     const f = { id: 'F' + Date.now().toString(36).toUpperCase(), name, contact: '', phone: '', crops: [] }; S.farms.push(f); S.fid = f.id; S.tab = 'set'; queue({ action: 'saveFarm', farm: { id: f.id, name, contact: '', phone: '' }, crops: [], ren: {} }); }
-  else S.fid = b.dataset.fid;
+  else { S.fid = b.dataset.fid; if (S.tab === 'home') S.tab = 'week'; }
   LS.set('ag_fid', S.fid); S.crop = ''; loadRange(); render();
 };
 $('#nav').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; commit(); if (!leaveSet()) return; S.tab = b.dataset.tab; render(); };
@@ -297,10 +297,12 @@ function editNote(n) {
 }
 
 /* ================= الأسبوع ================= */
+// الرئيسية: شغل النهارده في كل المزارع
+function vHome(v) { v.innerHTML = todayAll(); }
 function todayAll() {
   const t = today();
   return `<div class="card"><h2>تشغيل اليوم — ${dayName(t)} ${dm(t)}</h2>${S.farms.map(f => { const cs = f.crops.filter(c => work(get(c.name, t, f.id)));
-    return `<div class="tf"><div class="tfn">${esc(farmTitle(f))}</div>${cs.length ? cs.map(c => `<div class="tfc"><b>${esc(c.name)}</b><div>${tags(get(c.name, t, f.id))}</div></div>`).join('') : '<div class="mut">مفيش شغل مسجل النهارده</div>'}</div>`; }).join('')}</div>`;
+    return `<div class="tf"><button class="tfn" data-act="gofarm" data-f="${esc(f.id)}">${esc(farmTitle(f))} ‹</button>${cs.length ? cs.map(c => `<div class="tfc"><b>${esc(c.name)}</b><div>${tags(get(c.name, t, f.id))}</div></div>`).join('') : '<div class="mut">مفيش شغل مسجل النهارده</div>'}</div>`; }).join('')}</div>`;
 }
 function selBox(f) {
   const x = S.sel; if (!x || x.fid !== f.id || !days().includes(x.d) || !f.crops.some(c => c.name === x.c)) return '<p class="mut">دوس على أي يوم في الجدول يظهرلك برنامجه هنا.</p>';
@@ -313,10 +315,10 @@ function selBox(f) {
 }
 function vWeek(v, f) {
   const D = days(), t = today(), x = S.sel || {};
-  v.innerHTML = todayAll() + (!f.crops.length ? `<div class="card"><h2>${esc(farmTitle(f))}</h2><p>لسه مفيش محاصيل متسجلة للمزرعة دي.</p><button class="btn" data-act="goset">إضافة محاصيل</button></div>` : rngBar() +
+  v.innerHTML = rngBar() +
     `<div class="card"><h2>برنامج ${esc(farmTitle(f))}</h2><div class="tw"><table class="grid gw" style="--n:${D.length}"><tr><th>المحصول</th>${D.map(d => `<th class="${d === t ? 'today' : ''}">${dayName(d).replace('ال', '')}<small>${dm(d)}</small></th>`).join('')}</tr>
     ${f.crops.map(c => `<tr><td>${esc(c.name)}</td>${D.map(d => { const o = get(c.name, d) || blank(), on = x.fid === f.id && x.c === c.name && x.d === d; return `<td class="${d === t ? 'today' : ''} ${on ? 'sel' : ''}"><button data-act="open" data-c="${esc(c.name)}" data-d="${d}" aria-pressed="${on}" aria-label="${esc(c.name)} ${dm(d)}: ${esc(sumT(o))}">${num(o.irr) ? '<i class="dot i"></i>' : ''}${ferts(o).length ? '<i class="dot f"></i>' : ''}${sprs(o).length ? '<i class="dot s"></i>' : ''}${o.mech ? '<i class="dot m"></i>' : ''}</button></td>`; }).join('')}</tr>`).join('')}</table></div>
-    <div class="lg"><span><i class="dot i"></i> ري</span><span><i class="dot f"></i> تسميد</span><span><i class="dot s"></i> رش</span><span><i class="dot m"></i> ميكانيكي</span></div>${selBox(f)}</div>`);
+    <div class="lg"><span><i class="dot i"></i> ري</span><span><i class="dot f"></i> تسميد</span><span><i class="dot s"></i> رش</span><span><i class="dot m"></i> ميكانيكي</span></div>${selBox(f)}</div>`;
 }
 
 /* ================= التجميع والتصدير ================= */
@@ -455,6 +457,7 @@ view.addEventListener('click', e => {
     clear: () => { if (!confirm('تمسح برنامج اليوم ده؟')) return; dayC.delete(c); putDays(S.fid, [{ crop: S.crop, date: c.dataset.d, o: blank() }]); c.outerHTML = dayCard(c.dataset.d, null, true); },
     copyprev: () => { commit(); const o = get(S.crop, plus(c.dataset.d, -1)); if (empty(o)) return toast('اليوم اللي قبله فاضي'); if (!empty(get(S.crop, c.dataset.d)) && !confirm('اليوم ده عليه برنامج. تبدله؟')) return; const x = structuredClone(o); putDays(S.fid, [{ crop: S.crop, date: c.dataset.d, o: x }]); c.outerHTML = dayCard(c.dataset.d, x, true); },
     open: () => { S.sel = { fid: S.fid, c: b.dataset.c, d: b.dataset.d }; const w = $('.tw', view), x = w ? w.scrollLeft : 0; render(true); const n = $('.tw', view); if (n) n.scrollLeft = x; const q = $('.selb', view); if (q) q.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
+    gofarm: () => { S.fid = b.dataset.f; LS.set('ag_fid', S.fid); S.crop = ''; S.tab = 'week'; loadRange(); render(); },
     edit: () => { S.crop = b.dataset.c; S.tab = 'prog'; openD.add(key(S.fid, S.crop, b.dataset.d)); render(); const q = $(`.day[data-d="${b.dataset.d}"]`); if (q) q.scrollIntoView({ block: 'start' }); },
     nadd: addNote, nedit: () => editNote(S.notes.find(x => x.id === b.dataset.id)), share, dl: () => PF && download(PF.file, PF.file.name), xls: () => excel(f), txt: () => window.open('https://wa.me/' + waPhone(f.phone) + '?text=' + encodeURIComponent(waText(f)), '_blank', 'noopener'),
     tr: () => { S.totAll = false; render(); }, ta: () => { S.totAll = true; render(); }, addc: () => { setDirty = true; $('#crs').insertAdjacentHTML('beforeend', cRow()); $$('.cn').pop().focus(); }, delc: () => { setDirty = true; b.closest('.croprow').remove(); }, savef: () => saveFarm(f),
