@@ -151,10 +151,12 @@ const rngBar = () => `<div class="card"><div class="rng"><button class="btn sec"
   <button class="btn sec" data-act="next" aria-label="الفترة التالية">›</button></div><div class="rngt">${rngTxt()} — ${diff(S.from, S.to) + 1} يوم</div></div>`;
 
 /* ================= التنقل ================= */
-const TABS = [['home', 'الرئيسية'], ['notes', 'ملاحظات'], ['prog', 'البرنامج'], ['week', 'الأسبوع'], ['send', 'إرسال'], ['tot', 'الإجمالي'], ['set', 'إعدادات']];
+const TABS = [['notes', 'ملاحظات'], ['prog', 'البرنامج'], ['week', 'الأسبوع'], ['send', 'إرسال'], ['tot', 'الإجمالي'], ['set', 'إعدادات']];
 function render(keep) {
   const y = scrollY; fix();
   $('#farms').innerHTML = S.farms.map(f => `<button role="tab" aria-selected="${f.id === S.fid && S.tab !== 'home'}" class="${f.id === S.fid && S.tab !== 'home' ? 'on' : ''}" data-fid="${esc(f.id)}">${esc(f.name)}</button>`).join('') + '<button class="add" data-fid="+" aria-label="إضافة مزرعة">＋</button>';
+  // الرئيسية لكل المزارع، فتابات المزرعة بتظهر بس لما تختار مزرعة
+  $('#home').className = S.tab === 'home' ? 'on' : ''; $('#home').setAttribute('aria-pressed', S.tab === 'home'); $('#nav').hidden = S.tab === 'home';
   $('#nav').innerHTML = TABS.map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('');
   const v = $('#view'), f = farm();
   if (!f) v.innerHTML = '<div class="card">ضيف أول مزرعة من علامة ＋ فوق.</div>';
@@ -169,6 +171,7 @@ $('#farms').onclick = e => {
   else { S.fid = b.dataset.fid; if (S.tab === 'home') S.tab = 'week'; }
   LS.set('ag_fid', S.fid); S.crop = ''; loadRange(); render();
 };
+$('#home').onclick = () => { commit(); if (!leaveSet()) return; S.tab = 'home'; render(); };
 $('#nav').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; commit(); if (!leaveSet()) return; S.tab = b.dataset.tab; render(); };
 $('#sync').onclick = () => refresh(true);
 let setDirty = false;
