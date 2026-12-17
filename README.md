@@ -1,2 +1,8 @@
-# agritime-counseling
-AGRITIME FOR AGRICULTURAL COUNSELING
+# AGRITIME FOR AGRICULTURAL COUNSELING
+
+أبلكيشن برامج الري والتسميد والرش الأسبوعية لأكتر من مزرعة: اختيار المزرعة بالتاب، تسجيل البرنامج، وتصدير PDF أو Excel لأي فترة وإرساله على واتساب.
+
+- الواجهة: GitHub Pages (`index.html`, `app.js`, `pdf.js`)
+- البيانات: Google Sheet عن طريق Apps Script (`server/Code.gs`)
+- أي تسجيل من غير نت بيتحفظ على الموبايل وبيتبعت للشيت لوحده لما النت يرجع.
+- الكود السري بيتكتب في تاب «الإعدادات» في الشيت، ومش موجود في المشروع ده.

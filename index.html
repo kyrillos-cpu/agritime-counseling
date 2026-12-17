@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>AGRITIME FOR AGRICULTURAL COUNSELING</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#123f35">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AGRITIME">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" hidden>
+  <div class="card">
+    <img src="icon-192.png" width="84" height="84" alt="">
+    <h1 dir="ltr">AGRITIME<small>FOR AGRICULTURAL COUNSELING</small></h1>
+    <div id="lApiWrap"><label for="lApi">رابط الـ Web app (من Apps Script)</label>
+      <input id="lApi" dir="ltr" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    <label for="lCode">الكود السري</label>
+    <input id="lCode" dir="ltr" type="password" autocomplete="current-password">
+    <p id="lErr" role="alert"></p>
+    <button class="btn" id="lGo">دخول</button>
+  </div>
+</div>
+<div id="app" hidden>
+  <header>
+    <img src="icon-192.png" width="36" height="36" alt="">
+    <h1 dir="ltr">AGRITIME<small>FOR AGRICULTURAL COUNSELING</small></h1>
+    <button id="sync"></button>
+  </header>
+  <div id="farms" role="tablist" aria-label="المزارع"></div>
+  <nav id="nav"></nav>
+  <main id="view"></main>
+</div>
+<div id="toast" role="status"></div>
+<script src="pdf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
