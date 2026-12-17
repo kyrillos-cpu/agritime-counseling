@@ -2,7 +2,7 @@
    الكود ده بيتحط من جوه الشيت نفسه: Extensions > Apps Script
    رابط الـ Web app هو مفتاح البيانات: ماتنشروش ومايتحطش في GitHub. */
 
-const T = { farms: 'المزارع', crops: 'المحاصيل', prog: 'البرنامج', items: 'الأصناف', stages: 'المراحل' };
+const T = { farms: 'المزارع', crops: 'المحاصيل', prog: 'البرنامج', items: 'الأصناف', stages: 'المراحل', notes: 'ملاحظات الزيارات' };
 const HEAD = {
   farms: ['كود المزرعة', 'اسم المزرعة', 'اسم المسئول', 'واتساب'],
   crops: ['كود المزرعة', 'المزرعة', 'المحصول', 'المساحة (فدان)'],
@@ -10,7 +10,8 @@ const HEAD = {
     'سماد 1', 'كمية 1', 'سماد 2', 'كمية 2', 'سماد 3', 'كمية 3', 'سماد 4', 'كمية 4', 'سماد 5', 'كمية 5', 'سماد 6', 'كمية 6',
     'نوع الرش', 'كمية الرش (لكل لتر)', 'وحدة الرش', 'عدد اللترات', 'المعاملات الميكانيكية', 'ملاحظات'],
   items: ['الصنف', 'النوع', 'الوحدة', 'N %', 'P2O5 %', 'K2O %', 'CaO %', 'MgO %'],
-  stages: ['مراحل النمو']
+  stages: ['مراحل النمو'],
+  notes: ['كود الملاحظة', 'كود المزرعة', 'المزرعة', 'تاريخ الزيارة', 'المحصول', 'الملاحظة', 'الحالة']
 };
 
 function doGet() { return out_({ ok: true, app: 'AGRITIME', msg: 'السيرفر شغال' }); }
@@ -50,7 +51,7 @@ function rows_(k) {
     return r.map(function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : str_(v); });
   });
 }
-function getAll_() { return { farms: rows_('farms'), crops: rows_('crops'), prog: rows_('prog'), items: rows_('items'), stages: rows_('stages') }; }
+function getAll_() { return { farms: rows_('farms'), crops: rows_('crops'), prog: rows_('prog'), items: rows_('items'), stages: rows_('stages'), notes: rows_('notes') }; }
 
 // كتابة كنص عشان التواريخ وأرقام الموبايل ماتتغيرش
 function write_(sh, row, vals) { sh.getRange(row, 1, 1, vals.length).setNumberFormat('@').setValues([vals.map(str_)]); }
@@ -70,6 +71,8 @@ function runOp_(p) {
   if (p.action === 'saveItem') return upsert_('items', function (r) { return r[0] === p.row[0]; }, p.row);
   if (p.action === 'deleteItem') return remove_('items', function (r) { return r[0] === p.name; });
   if (p.action === 'addStage') return upsert_('stages', function (r) { return r[0] === p.name; }, [p.name]);
+  if (p.action === 'saveNote') return upsert_('notes', function (r) { return r[0] === p.row[0]; }, p.row);
+  if (p.action === 'deleteNote') return remove_('notes', function (r) { return r[0] === p.id; });
   throw new Error('أمر غير معروف: ' + p.action);
 }
 

@@ -23,7 +23,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 /* ================= البيانات ================= */
 const NF = 6, NS = 6, SU = ['مل', 'لتر', 'جم', 'كجم'], ELS = ['N', 'P₂O₅', 'K₂O', 'CaO', 'MgO'];
 let API = LS.get('ag_api', '');
-const S = { farms: [], items: [], stages: [], prog: new Map(), fid: LS.get('ag_fid', ''), tab: 'prog', crop: '', from: '', to: '', totAll: false, optTot: true, optAct: true };
+const S = { farms: [], items: [], stages: [], notes: [], nAll: false, prog: new Map(), fid: LS.get('ag_fid', ''), tab: 'prog', crop: '', from: '', to: '', totAll: false, optTot: true, optAct: true };
 const key = (f, c, d) => f + '|' + c + '|' + d;
 const farm = () => S.farms.find(f => f.id === S.fid);
 const farmTitle = f => /^مزرع/.test(f.name) ? f.name : 'مزرعة ' + f.name;
@@ -52,12 +52,13 @@ function applyServer(d) {
   S.farms = d.farms.filter(r => r[0] && r[1]).map(r => ({ id: r[0], name: r[1], contact: r[2], phone: r[3], crops: d.crops.filter(c => c[0] === r[0] && c[2]).map(c => ({ name: c[2], area: num(c[3]) })) }));
   S.items = d.items.filter(r => r[0]).map(r => ({ name: r[0], type: r[1], unit: r[2] || 'كجم', an: r.slice(3, 8).map(num) }));
   S.stages = d.stages.map(r => r[0]).filter(Boolean);
+  S.notes = (d.notes || []).filter(r => r[0] && r[5]).map(r => ({ id: r[0], fid: r[1], date: r[3], crop: r[4], text: r[5], done: r[6] === DONE }));
   S.prog = new Map(); d.prog.forEach(r => { if (r[0] && r[2] && r[3]) S.prog.set(key(r[0], r[2], r[3]), rowToObj(r)); });
   fix();
 }
 function fix() { if (!farm()) S.fid = (S.farms[0] || {}).id || ''; const f = farm(); if (f && !f.crops.some(c => c.name === S.crop)) S.crop = (f.crops[0] || {}).name || ''; }
-function saveLocal() { if (!LS.set('ag_data', { farms: S.farms, items: S.items, stages: S.stages, prog: [...S.prog] })) toast('⚠️ مساحة التخزين على الموبايل مليانة'); }
-function loadLocal() { const d = LS.get('ag_data', null); if (!d) return false; S.farms = d.farms; S.items = d.items; S.stages = d.stages; S.prog = new Map(d.prog); fix(); return true; }
+function saveLocal() { if (!LS.set('ag_data', { farms: S.farms, items: S.items, stages: S.stages, notes: S.notes, prog: [...S.prog] })) toast('⚠️ مساحة التخزين على الموبايل مليانة'); }
+function loadLocal() { const d = LS.get('ag_data', null); if (!d) return false; S.farms = d.farms; S.items = d.items; S.stages = d.stages; S.notes = d.notes || []; S.prog = new Map(d.prog); fix(); return true; }
 
 /* ================= الحفظ والمزامنة =================
    أي تعديل بيتحفظ على الموبايل فورًا وبيدخل طابور، والطابور بيتبعت للشيت لما يكون فيه نت.
@@ -144,15 +145,15 @@ const rngBar = () => `<div class="card"><div class="rng"><button class="btn sec"
   <button class="btn sec" data-act="next" aria-label="الفترة التالية">›</button></div><div class="rngt">${rngTxt()} — ${diff(S.from, S.to) + 1} يوم</div></div>`;
 
 /* ================= التنقل ================= */
-const TABS = [['prog', 'البرنامج'], ['week', 'نظرة عامة'], ['send', 'إرسال'], ['tot', 'الإجماليات'], ['set', 'الإعدادات']];
+const TABS = [['notes', 'ملاحظات'], ['prog', 'البرنامج'], ['week', 'الأسبوع'], ['send', 'إرسال'], ['tot', 'الإجمالي'], ['set', 'إعدادات']];
 function render(keep) {
   const y = scrollY; fix();
   $('#farms').innerHTML = S.farms.map(f => `<button role="tab" aria-selected="${f.id === S.fid}" class="${f.id === S.fid ? 'on' : ''}" data-fid="${esc(f.id)}">${esc(f.name)}</button>`).join('') + '<button class="add" data-fid="+" aria-label="إضافة مزرعة">＋</button>';
   $('#nav').innerHTML = TABS.map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('');
   const v = $('#view'), f = farm();
   if (!f) v.innerHTML = '<div class="card">ضيف أول مزرعة من علامة ＋ فوق.</div>';
-  else if (!f.crops.length && S.tab !== 'set') v.innerHTML = `<div class="card"><h2>${esc(farmTitle(f))}</h2><p>لسه مفيش محاصيل متسجلة للمزرعة دي. ضيف المحاصيل ومساحاتها الأول.</p><button class="btn" data-act="goset">إضافة محاصيل</button></div>`;
-  else ({ prog: vProg, week: vWeek, send: vSend, tot: vTot, set: vSet })[S.tab](v, f);
+  else if (!f.crops.length && S.tab !== 'set' && S.tab !== 'notes') v.innerHTML = `<div class="card"><h2>${esc(farmTitle(f))}</h2><p>لسه مفيش محاصيل متسجلة للمزرعة دي. ضيف المحاصيل ومساحاتها الأول.</p><button class="btn" data-act="goset">إضافة محاصيل</button></div>`;
+  else ({ notes: vNotes, prog: vProg, week: vWeek, send: vSend, tot: vTot, set: vSet })[S.tab](v, f);
   scrollTo(0, keep ? y : 0);
 }
 $('#farms').onclick = e => {
@@ -196,7 +197,7 @@ function dayCard(d, o, open) {
 }
 function vProg(v, f) {
   const D = days(), t = today(), o1 = D.includes(t) ? t : D[0];
-  v.innerHTML = rngBar() + chips(f, 'crop') + `<div id="days">${D.map(d => dayCard(d, get(S.crop, d), d === o1)).join('')}</div>
+  v.innerHTML = rngBar() + chips(f, 'crop') + progNotes() + `<div id="days">${D.map(d => dayCard(d, get(S.crop, d), d === o1)).join('')}</div>
     <div class="r2"><button class="btn sec" data-act="copy">نسخ البرنامج لـ…</button><button class="btn" data-act="gosend">إرسال للمزرعة</button></div>`;
 }
 let dayT = null, dayC = new Set();
@@ -248,7 +249,40 @@ function openCopy() {
   };
 }
 
-/* ================= نظرة عامة ================= */
+/* ================= ملاحظات الزيارة =================
+   ملاحظات خاصة بيك وانت بتلف في المزرعة: بتظهر فوق البرنامج، ومابتدخلش في الـ PDF أو الرسالة. */
+const DONE = 'اتاخد بيها';
+const noteRow = n => [n.id, n.fid, (S.farms.find(f => f.id === n.fid) || {}).name || '', n.date, n.crop, n.text, n.done ? DONE : ''];
+const saveNote = n => queue({ action: 'saveNote', row: noteRow(n) });
+const notesOf = () => S.notes.filter(n => n.fid === S.fid).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+const noteCard = n => `<div class="note ${n.done ? 'done' : ''}"><label class="ck"><input type="checkbox" data-nd="${esc(n.id)}" ${n.done ? 'checked' : ''} aria-label="اتاخد بيها"></label><button class="nt" data-act="nedit" data-id="${esc(n.id)}"><small>${dayName(n.date)} ${dmy(n.date)} · ${esc(n.crop || 'المزرعة كلها')}</small>${esc(n.text)}</button></div>`;
+function progNotes() {
+  const L = notesOf().filter(n => !n.done && (!n.crop || n.crop === S.crop)); if (!L.length) return '';
+  return `<details class="card pn" open><summary>ملاحظات الزيارة (${L.length})</summary>${L.map(noteCard).join('')}<p class="mut">علّم على الملاحظة لما تاخد بيها في البرنامج. الملاحظات دي ليك إنت، مابتتبعتش للمزرعة.</p></details>`;
+}
+const draftKey = () => 'ag_nd_' + S.fid;
+function vNotes(v, f) {
+  const d = LS.get(draftKey(), {}), L = notesOf(), open = L.filter(n => !n.done), shut = L.filter(n => n.done);
+  v.innerHTML = `<div class="card"><h2>ملاحظة جديدة — ${esc(farmTitle(f))}</h2><textarea id="nx" rows="4" placeholder="اكتب اللي شفته في المزرعة…" aria-label="الملاحظة">${esc(d.text || '')}</textarea>
+    <div class="r2" style="margin-top:8px"><div><label for="nc">المحصول</label><select id="nc"><option value="">المزرعة كلها</option>${f.crops.map(c => `<option ${c.name === d.crop ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div><div><label for="ndt">تاريخ الزيارة</label><input type="date" id="ndt" value="${today()}"></div></div>
+    <button class="btn" style="width:100%;margin-top:10px" data-act="nadd">حفظ الملاحظة</button></div>
+    ${open.length ? `<div class="card"><h2>لسه ما دخلتش البرنامج (${open.length})</h2>${open.map(noteCard).join('')}</div>` : '<div class="card mut">مفيش ملاحظات مفتوحة. اللي هتسجله هنا هيظهرلك فوق البرنامج وانت بتكتبه.</div>'}
+    ${shut.length ? `<details class="card"><summary>اتاخد بيها (${shut.length})</summary>${shut.map(noteCard).join('')}</details>` : ''}`;
+}
+function addNote() {
+  const text = $('#nx').value.trim(), date = $('#ndt').value || today(); if (!text) return toast('اكتب الملاحظة الأول');
+  const n = { id: 'N' + Date.now().toString(36).toUpperCase(), fid: S.fid, date, crop: $('#nc').value, text, done: false };
+  S.notes.push(n); saveNote(n); LS.set(draftKey(), { crop: n.crop }); render(true); toast('اتحفظت');
+}
+function editNote(n) {
+  const f = farm(), cs = f.crops.map(c => c.name); if (n.crop && !cs.includes(n.crop)) cs.push(n.crop);
+  const m = modal(`<h2>تعديل الملاحظة</h2><textarea id="ex" rows="5" aria-label="الملاحظة">${esc(n.text)}</textarea><div class="r2"><div><label>المحصول</label><select id="ec"><option value="">المزرعة كلها</option>${cs.map(c => `<option ${c === n.crop ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div><div><label>التاريخ</label><input type="date" id="ed" value="${n.date}"></div></div>
+    <div class="r2"><button class="btn" id="es">حفظ</button><button class="btn sec" data-x>إلغاء</button></div><button class="btn warn sm" id="edl">حذف الملاحظة</button>`);
+  $('#es', m).onclick = () => { const t = $('#ex', m).value.trim(); if (!t) return toast('الملاحظة فاضية'); n.text = t; n.crop = $('#ec', m).value; n.date = $('#ed', m).value || n.date; saveNote(n); m.remove(); render(true); };
+  $('#edl', m).onclick = () => { if (!confirm('تحذف الملاحظة دي؟')) return; S.notes = S.notes.filter(x => x !== n); queue({ action: 'deleteNote', id: n.id }); m.remove(); render(true); };
+}
+
+/* ================= الأسبوع ================= */
 function vWeek(v, f) {
   const D = days(), t = today(), tw = f.crops.filter(c => work(get(c.name, t)));
   v.innerHTML = `<div class="card"><h2>شغل النهارده — ${dayName(t)} ${dm(t)}</h2>${tw.length ? tw.map(c => `<div style="margin-bottom:8px"><b>${esc(c.name)}</b><div>${tags(get(c.name, t))}</div></div>`).join('') : '<div class="mut">مفيش برنامج مسجل النهارده في المزرعة دي.</div>'}</div>` + rngBar() +
@@ -369,15 +403,17 @@ function saveFarm(f) {
   if (!name) return toast('اكتب اسم المزرعة'); if (new Set(C.map(c => c.name)).size !== C.length) return toast('فيه محصول مكرر');
   const gone = f.crops.filter(c => !C.some(x => x.old === c.name)).map(c => c.name); if (gone.length && !confirm(`هتشيل من المزرعة: ${gone.join('، ')}. البرنامج القديم بيفضل في الشيت. تكمل؟`)) return;
   const ren = {}; C.forEach(c => { if (c.old && c.old !== c.name) ren[c.old] = c.name; });
-  if (Object.keys(ren).length) { const N = new Map(); S.prog.forEach((o, k) => { const [a, c, d] = k.split('|'); N.set(a === f.id && Object.hasOwn(ren, c) ? key(a, ren[c], d) : k, o); }); S.prog = N; if (Object.hasOwn(ren, S.crop)) S.crop = ren[S.crop]; }
+  if (Object.keys(ren).length) { const N = new Map(); S.prog.forEach((o, k) => { const [a, c, d] = k.split('|'); N.set(a === f.id && Object.hasOwn(ren, c) ? key(a, ren[c], d) : k, o); }); S.prog = N; if (Object.hasOwn(ren, S.crop)) S.crop = ren[S.crop];
+    S.notes.forEach(n => { if (n.fid === f.id && Object.hasOwn(ren, n.crop)) { n.crop = ren[n.crop]; saveNote(n); } }); }
   Object.assign(f, { name, contact: $('#fc').value.trim(), phone: D2($('#fp').value.trim()), crops: C.map(({ name, area }) => ({ name, area })) });
   queue({ action: 'saveFarm', farm: { id: f.id, name, contact: f.contact, phone: f.phone }, crops: f.crops, ren }); setDirty = false; toast('اتحفظ'); render(true);
 }
 
 /* ================= الأحداث ================= */
 const view = $('#view');
-view.addEventListener('input', e => { const t = e.target, c = t.closest('.day'); if (t.matches('.pki')) pkShow(t); else if (c) touch(c); else if (t.id === 'iq') itemList(t.value); else if (t.closest('#fset')) setDirty = true; });
+view.addEventListener('input', e => { const t = e.target, c = t.closest('.day'); if (t.matches('.pki')) pkShow(t); else if (c) touch(c); else if (t.id === 'nx' || t.id === 'nc') LS.set(draftKey(), { text: $('#nx').value, crop: $('#nc').value }); else if (t.id === 'iq') itemList(t.value); else if (t.closest('#fset')) setDirty = true; });
 view.addEventListener('change', e => { const t = e.target;
+  if (t.dataset.nd) { const x = S.notes.find(z => z.id === t.dataset.nd); commit(); x.done = t.checked; saveNote(x); render(true); return; }
   if (t.id === 'rf') { commit(); setRange(t.value, t.value && plus(t.value, diff(S.from, S.to))); } else if (t.id === 'rt') { commit(); if (t.value && t.value < S.from) { toast('النهاية لازم تكون بعد البداية'); t.value = S.to; } else setRange(S.from, t.value); }
   else if (t.id === 'oAct') { S.optAct = t.checked; render(true); } else if (t.id === 'oTot') { S.optTot = t.checked; render(true); }
   else if (t.dataset.k === 'stage' && t.value === '__new') { const n = (prompt('اسم المرحلة:') || '').trim(); if (n && !S.stages.includes(n)) { S.stages.push(n); queue({ action: 'addStage', name: n }); } if (n) t.add(new Option(n, n), t.options[t.options.length - 1]); t.value = n; touch(t.closest('.day')); } });
@@ -390,7 +426,7 @@ view.addEventListener('click', e => {
     clear: () => { if (!confirm('تمسح برنامج اليوم ده؟')) return; dayC.delete(c); putDays(S.fid, [{ crop: S.crop, date: c.dataset.d, o: blank() }]); c.outerHTML = dayCard(c.dataset.d, null, true); },
     copyprev: () => { commit(); const o = get(S.crop, plus(c.dataset.d, -1)); if (empty(o)) return toast('اليوم اللي قبله فاضي'); if (!empty(get(S.crop, c.dataset.d)) && !confirm('اليوم ده عليه برنامج. تبدله؟')) return; const x = structuredClone(o); putDays(S.fid, [{ crop: S.crop, date: c.dataset.d, o: x }]); c.outerHTML = dayCard(c.dataset.d, x, true); },
     open: () => { S.crop = b.dataset.c; S.tab = 'prog'; render(); $$('.day').forEach(x => { x.open = x.dataset.d === b.dataset.d; if (x.open) x.scrollIntoView({ block: 'center' }); }); },
-    share, dl: () => PF && download(PF.file, PF.file.name), xls: () => excel(f), txt: () => window.open('https://wa.me/' + waPhone(f.phone) + '?text=' + encodeURIComponent(waText(f)), '_blank', 'noopener'),
+    nadd: addNote, nedit: () => editNote(S.notes.find(x => x.id === b.dataset.id)), share, dl: () => PF && download(PF.file, PF.file.name), xls: () => excel(f), txt: () => window.open('https://wa.me/' + waPhone(f.phone) + '?text=' + encodeURIComponent(waText(f)), '_blank', 'noopener'),
     tr: () => { S.totAll = false; render(); }, ta: () => { S.totAll = true; render(); }, addc: () => { setDirty = true; $('#crs').insertAdjacentHTML('beforeend', cRow()); $$('.cn').pop().focus(); }, delc: () => { setDirty = true; b.closest('.croprow').remove(); }, savef: () => saveFarm(f),
     delf: () => { if (!confirm(`تحذف ${farmTitle(f)} من الأب؟ البرنامج المسجل ليها بيفضل في الشيت.`)) return; S.farms = S.farms.filter(x => x !== f); queue({ action: 'deleteFarm', id: f.id }); S.fid = ''; setDirty = false; fix(); loadRange(); render(); },
     item: () => openItem(itemOf(b.dataset.n)), out: () => { if (box().length) return toast('فيه تعديلات لسه ماتبعتتش للشيت — وصّل نت الأول'); if (!confirm('تفصل الشيت عن الجهاز ده؟ هتحتاج الرابط عشان ترجع تدخل.')) return; LS.del('ag_api'); LS.del('ag_data'); API = ''; showLogin(); } }[b.dataset.act] || (() => {}))();
