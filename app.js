@@ -30,23 +30,29 @@ const farmTitle = f => /^مزرع/.test(f.name) ? f.name : 'مزرعة ' + f.nam
 const itemOf = n => S.items.find(i => i.name === n);
 const unitOf = n => (itemOf(n) || {}).unit || 'كجم';
 const get = (c, d, f = S.fid) => S.prog.get(key(f, c, d));
-const blank = () => ({ stage: '', irr: '', freq: '', f: [], s: [], mech: '', notes: '' });
-const empty = o => !o || !(o.stage || o.irr || o.freq || o.mech || o.notes || o.f.some(x => x.n || x.q) || o.s.some(x => x.n || x.q || x.k));
+const blank = () => ({ stage: '', irr: '', freq: '', f: [], s: [], tk: '', cap: '', mech: '', notes: '' });
+const empty = o => !o || !(o.stage || o.irr || o.freq || o.mech || o.notes || o.f.some(x => x.n || x.q) || o.s.some(x => x.n || x.q) || o.tk);
 // يوم يستاهل يتبعت للمزرعة (المرحلة لوحدها مش شغل)
 const work = o => !!o && !!(num(o.irr) || o.mech || o.notes || o.f.some(x => x.n) || o.s.some(x => x.n));
 
+// الرش بالملوة: الكمية لكل ملوة × عدد الملوات = الإجمالي. بتتكتب في الشيت كده: "5 ملوة × 1200 لتر"، والتسجيل القديم كان رقم الملوات لوحده
+const CAP = '1200';
+function setTank(o, t) { const m = String(t || '').match(/^([\d.]+|؟)\s*ملوة\s*×\s*([\d.]+)/); o.tk = m ? (m[1] === '؟' ? '' : m[1]) : clean(t || ''); o.cap = m ? m[2] : ''; return o; }
+const tankCell = o => o.s.length || o.tk ? `${o.tk || '؟'} ملوة × ${o.cap || CAP} لتر` : '';
+const mig = o => { if (o.tk === undefined) { setTank(o, (o.s.find(x => x.k) || {}).k); o.s = o.s.filter(x => x.n || x.q).map(({ n, q, u }) => ({ n, q, u })); } return o; };
 function rowToObj(r) {
   const sp = v => String(v || '').split('|').map(x => x.trim()), o = blank();
   o.stage = r[4]; o.irr = r[5]; o.freq = r[6];
   for (let i = 0; i < NF; i++) if (r[7 + i * 2] || r[8 + i * 2]) o.f.push({ n: r[7 + i * 2], q: r[8 + i * 2] });
   const n = sp(r[19]), q = sp(r[20]), u = sp(r[21]), k = sp(r[22]);
-  for (let i = 0; i < Math.max(n.length, q.length, k.length); i++) if (n[i] || q[i] || k[i]) o.s.push({ n: n[i] || '', q: q[i] || '', u: SU.includes(u[i]) ? u[i] : 'مل', k: k[i] || '' });
+  for (let i = 0; i < Math.max(n.length, q.length); i++) if (n[i] || q[i]) o.s.push({ n: n[i] || '', q: q[i] || '', u: SU.includes(u[i]) ? u[i] : 'مل' });
+  setTank(o, k.find(Boolean));
   o.mech = r[23]; o.notes = r[24]; return o;
 }
 function objToRow(f, crop, date, o) {
   const j = k => o.s.map(x => String(x[k] || '').replace(/\|/g, '/')).join(' | ').replace(/^[\s|]+$/, ''), r = [f.id, f.name, crop, date, o.stage, o.irr, o.freq];
   for (let i = 0; i < NF; i++) { const x = o.f[i] || { n: '', q: '' }; r.push(x.n, x.q); }
-  return r.concat(j('n'), j('q'), o.s.length ? j('u') : '', j('k'), o.mech, o.notes);
+  return r.concat(j('n'), j('q'), o.s.length ? j('u') : '', tankCell(o), o.mech, o.notes);
 }
 function applyServer(d) {
   S.farms = d.farms.filter(r => r[0] && r[1]).map(r => ({ id: r[0], name: r[1], contact: r[2], phone: r[3], crops: d.crops.filter(c => c[0] === r[0] && c[2]).map(c => ({ name: c[2], area: num(c[3]) })) }));
@@ -58,7 +64,7 @@ function applyServer(d) {
 }
 function fix() { if (!farm()) S.fid = (S.farms[0] || {}).id || ''; const f = farm(); if (f && !f.crops.some(c => c.name === S.crop)) S.crop = (f.crops[0] || {}).name || ''; }
 function saveLocal() { if (!LS.set('ag_data', { farms: S.farms, items: S.items, stages: S.stages, notes: S.notes, prog: [...S.prog] })) toast('⚠️ مساحة التخزين على الموبايل مليانة'); }
-function loadLocal() { const d = LS.get('ag_data', null); if (!d) return false; S.farms = d.farms; S.items = d.items; S.stages = d.stages; S.notes = d.notes || []; S.prog = new Map(d.prog); fix(); return true; }
+function loadLocal() { const d = LS.get('ag_data', null); if (!d) return false; S.farms = d.farms; S.items = d.items; S.stages = d.stages; S.notes = d.notes || []; S.prog = new Map(d.prog.map(([k, o]) => [k, mig(o)])); fix(); return true; }
 
 /* ================= الحفظ والمزامنة =================
    أي تعديل بيتحفظ على الموبايل فورًا وبيدخل طابور، والطابور بيتبعت للشيت لما يكون فيه نت.
@@ -173,10 +179,13 @@ const areaOf = (f, c) => (f.crops.find(x => x.name === c) || {}).area || 0;
 const big = (q, u) => u === 'مل' && q >= 1000 ? fmt(q / 1000) + ' لتر' : u === 'جم' && q >= 1000 ? fmt(q / 1000) + ' كجم' : fmt(q) + ' ' + u;
 const irrT = o => num(o.irr) ? `${fmt(num(o.irr))} دقيقة${num(o.freq) === 2 ? ' × مرتين' : num(o.freq) > 1 ? ' × ' + fmt(num(o.freq)) + ' مرات' : ''}` : '';
 const ferT = x => x.n + (num(x.q) ? `: ${fmt(num(x.q))} ${unitOf(x.n)}/فدان` : '');
-const sprT = x => x.n + (num(x.q) ? `: ${fmt(num(x.q))} ${x.u}/لتر` : '');
-const sprTot = x => num(x.q) && num(x.k) ? num(x.q) * num(x.k) : 0;
+const sprT = x => x.n + (num(x.q) ? `: ${fmt(num(x.q))} ${x.u}/ملوة` : '');
+const sprTot = (x, o) => num(x.q) * num(o.tk);
+const cap = o => num(o.cap) || num(CAP);
+const tankN = n => n === 1 ? 'ملوة واحدة' : n === 2 ? 'ملوتين' : fmt(n) + (n >= 3 && n <= 10 && n % 1 === 0 ? ' ملوات' : ' ملوة');
+const tankT = o => num(o.tk) ? `${tankN(num(o.tk))} × ${fmt(cap(o))} لتر مياه` : `الملوة ${fmt(cap(o))} لتر مياه`;
 const ferts = o => o.f.filter(x => x.n), sprs = o => o.s.filter(x => x.n);
-const tags = o => (irrT(o) ? `<span class="tg i">ري ${esc(irrT(o))}</span>` : '') + ferts(o).map(x => `<span class="tg f">${esc(ferT(x))}</span>`).join('') + sprs(o).map(x => `<span class="tg s">${esc(sprT(x))}${num(x.k) ? ' × ' + fmt(num(x.k)) + ' لتر' : ''}</span>`).join('') + (o.mech ? `<span class="tg m">${esc(o.mech)}</span>` : '') + (o.notes ? `<div class="mut">${esc(o.notes)}</div>` : '');
+const tags = o => (irrT(o) ? `<span class="tg i">ري ${esc(irrT(o))}</span>` : '') + ferts(o).map(x => `<span class="tg f">${esc(ferT(x))}</span>`).join('') + (sprs(o).length ? `<span class="tg s">رش ${tankT(o)}</span>` : '') + sprs(o).map(x => `<span class="tg s">${esc(sprT(x))}${sprTot(x, o) ? ' = ' + big(sprTot(x, o), x.u) : ''}</span>`).join('') + (o.mech ? `<span class="tg m">${esc(o.mech)}</span>` : '') + (o.notes ? `<div class="mut">${esc(o.notes)}</div>` : '');
 
 /* ================= البرنامج ================= */
 const chips = (f, act) => `<div class="chips">${f.crops.map(c => `<button class="${c.name === S.crop ? 'on' : ''}" data-act="${act}" data-c="${esc(c.name)}">${esc(c.name)}${c.area ? ' · ' + fmt(c.area) + ' ف' : ''}</button>`).join('')}</div>`;
@@ -184,14 +193,17 @@ const sumT = o => !o || empty(o) ? 'فاضي' : [num(o.irr) ? 'ري' : '', ferts
 const inp = (k, v, ph, dec = true) => `<input data-k="${k}" ${dec ? 'inputmode="decimal"' : ''} value="${esc(v)}" placeholder="${ph || ''}" aria-label="${ph || k}">`;
 const pick = (kind, v) => `<div class="pk"><input class="pki" data-k="n" data-kind="${kind}" data-v="${esc(v)}" value="${esc(v)}" placeholder="اكتب اسم الصنف…" aria-label="الصنف" autocomplete="off" spellcheck="false"><div class="pkl" hidden></div></div>`;
 const fRow = x => `<div class="fr">${pick('f', x.n)}<div class="q">${inp('q', x.q, 'للفدان')}<i>${esc(unitOf(x.n))}</i></div></div>`;
-const sRow = x => `<div class="sr">${pick('s', x.n)}<div class="r3"><div><label>الكمية / لتر</label>${inp('q', x.q, 'الكمية')}</div><div><label>الوحدة</label><select data-k="u" aria-label="الوحدة">${SU.map(u => `<option ${u === x.u ? 'selected' : ''}>${u}</option>`).join('')}</select></div><div><label>لترات المياه</label>${inp('k', x.k, 'لتر')}</div></div></div>`;
+const sRow = (x, o) => `<div class="sr">${pick('s', x.n)}<div class="r2"><div><label>الكمية للملوة</label>${inp('q', x.q, 'الكمية')}</div><div><label>الوحدة</label><select data-k="u" aria-label="الوحدة">${SU.map(u => `<option ${u === x.u ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div><div class="stt">${sumS(x, o)}</div></div>`;
+const sumS = (x, o) => sprTot(x, o) ? `الإجمالي: ${fmt(num(x.q))} ${esc(x.u)} × ${tankN(num(o.tk))} = <b>${big(sprTot(x, o), x.u)}</b>` : num(x.q) ? 'اكتب عدد الملوات عشان الإجمالي يتحسب' : '';
+const sumW = o => num(o.tk) ? `إجمالي المياه: ${fmt(num(o.tk) * cap(o))} لتر` : '';
+function live(c) { const o = { tk: clean($('[data-k=tk]', c).value), cap: clean($('[data-k=cap]', c).value) }; $('.sw', c).textContent = sumW(o); $$('.sr', c).forEach(r => { $('.stt', r).innerHTML = sumS({ q: clean($('[data-k=q]', r).value), u: $('[data-k=u]', r).value }, o); }); }
 function dayCard(d, o, open) {
   o = o || blank(); const st = S.stages.slice(); if (o.stage && !st.includes(o.stage)) st.push(o.stage);
   return `<details class="day ${empty(o) ? '' : 'has'} ${d === today() ? 'today' : ''}" data-d="${d}" ${open ? 'open' : ''}><summary><span class="dn">${dayName(d)} ${dm(d)}${d === today() ? ' — النهارده' : ''}</span><span class="ds">${esc(sumT(o))}</span></summary><div class="body">
     <div><label>المرحلة</label><select data-k="stage" aria-label="المرحلة"><option value="">— اختر —</option>${st.map(x => `<option ${x === o.stage ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__new">＋ مرحلة جديدة…</option></select></div>
     <div class="r2"><div><label>مدة الري (دقيقة)</label>${inp('irr', o.irr, 'دقيقة')}</div><div><label>عدد الريات في اليوم</label>${inp('freq', o.freq, 'عدد')}</div></div>
     <div class="sub">التسميد (الكمية للفدان)</div><div class="fl" style="display:grid;gap:6px">${(o.f.length ? o.f : [{ n: '', q: '' }]).map(fRow).join('')}</div><button class="link" data-act="addf">＋ سماد تاني</button>
-    <div class="sub s">الرش (الكمية لكل لتر مياه)</div><div class="sl" style="display:grid;gap:8px">${(o.s.length ? o.s : [{ n: '', q: '', u: 'مل', k: '' }]).map(sRow).join('')}</div><button class="link" data-act="adds">＋ رش تاني</button>
+    <div class="sub s">الرش (الكمية للملوة الواحدة)</div><div class="r2"><div><label>عدد الملوات</label>${inp('tk', o.tk, 'مثلاً 5')}</div><div><label>سعة الملوة (لتر مياه)</label>${inp('cap', o.cap || CAP, 'لتر')}</div></div><div class="stt sw">${sumW(o)}</div><div class="sl" style="display:grid;gap:8px">${(o.s.length ? o.s : [{ n: '', q: '', u: 'مل' }]).map(x => sRow(x, o)).join('')}</div><button class="link" data-act="adds">＋ رش تاني</button>
     <div><label>المعاملات الميكانيكية</label>${inp('mech', o.mech, '', false)}</div><div><label>ملاحظات</label><textarea data-k="notes" aria-label="ملاحظات">${esc(o.notes)}</textarea></div>
     <div class="r2"><button class="btn sec sm" data-act="copyprev">نسخ اليوم اللي قبله</button><button class="btn warn sm" data-act="clear">مسح اليوم</button></div></div></details>`;
 }
@@ -204,8 +216,8 @@ let dayT = null, dayC = new Set();
 const readDay = c => { const g = (k, r = c) => { const e = $(`[data-k="${k}"]`, r); return e ? e.value.trim() : ''; };
   const nm = r => { const e = $('.pki', r); return document.activeElement === e ? (itemOf(e.value.trim()) ? e.value.trim() : e.dataset.v) : e.dataset.v; };
   return { stage: g('stage') === '__new' ? '' : g('stage'), irr: clean(g('irr')), freq: clean(g('freq')), mech: g('mech'), notes: g('notes'),
-    f: $$('.fr', c).map(r => ({ n: nm(r), q: clean(g('q', r)) })).filter(x => x.n || x.q), s: $$('.sr', c).map(r => ({ n: nm(r), q: clean(g('q', r)), u: g('u', r) || 'مل', k: clean(g('k', r)) })).filter(x => x.n || x.q || x.k) }; };
-function touch(card) { dayC.add(card); clearTimeout(dayT); dayT = setTimeout(commit, 700); }
+    f: $$('.fr', c).map(r => ({ n: nm(r), q: clean(g('q', r)) })).filter(x => x.n || x.q), s: $$('.sr', c).map(r => ({ n: nm(r), q: clean(g('q', r)), u: g('u', r) || 'مل' })).filter(x => x.n || x.q), tk: clean(g('tk')), cap: clean(g('cap')) }; };
+function touch(card) { live(card); dayC.add(card); clearTimeout(dayT); dayT = setTimeout(commit, 700); }
 function commit() {
   clearTimeout(dayT); dayT = null; const cs = [...dayC]; dayC.clear();
   cs.forEach(c => { if (!c.isConnected) return; const o = readDay(c), d = c.dataset.d; putDays(S.fid, [{ crop: S.crop, date: d, o }]); c.classList.toggle('has', !empty(o)); $('.ds', c).textContent = sumT(o); });
@@ -298,7 +310,7 @@ function totals(f, test) {
   S.prog.forEach((o, k) => { const [fid, crop, d] = k.split('|'); if (fid !== f.id || !U[crop] || !test(d)) return; const a = areaOf(f, crop);
     ferts(o).forEach(x => { const q = num(x.q); if (!q) return; const r = F.get(x.n) || { by: {}, per: {}, u: unitOf(x.n) }; r.by[crop] = (r.by[crop] || 0) + q * a; r.per[crop] = (r.per[crop] || 0) + q; F.set(x.n, r);
       const an = (itemOf(x.n) || {}).an; if (an && an.some(n => n)) an.forEach((n, i) => { U[crop][i] += q * n / 100; }); else miss.add(x.n); });
-    sprs(o).forEach(x => { const q = sprTot(x); if (!q) { if (num(x.q)) noK.add(x.n); return; } const fam = x.u === 'لتر' ? ['مل', 1000] : x.u === 'كجم' ? ['جم', 1000] : [x.u, 1], id = x.n + '|' + fam[0]; const r = P.get(id) || { n: x.n, u: fam[0], by: {} }; r.by[crop] = (r.by[crop] || 0) + q * fam[1]; P.set(id, r); }); });
+    sprs(o).forEach(x => { const q = sprTot(x, o); if (!q) { if (num(x.q)) noK.add(x.n); return; } const fam = x.u === 'لتر' ? ['مل', 1000] : x.u === 'كجم' ? ['جم', 1000] : [x.u, 1], id = x.n + '|' + fam[0]; const r = P.get(id) || { n: x.n, u: fam[0], by: {} }; r.by[crop] = (r.by[crop] || 0) + q * fam[1]; P.set(id, r); }); });
   return { F, P, U, miss, noK };
 }
 const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
@@ -310,7 +322,7 @@ function docOf(f) {
   const out = secs.map(({ c, rows }) => ({ title: c.name, note: c.area ? `المساحة: ${fmt(c.area)} فدان` : '', cols: [{ t: 'اليوم', w: .13 }, { t: 'الري', w: .12 }, { t: 'التسميد', w: .3 }, { t: 'الرش', w: .27 }, { t: 'معاملات وملاحظات', w: .18 }],
     rows: rows.map(({ d, o }) => [[{ t: dayName(d), b: 1 }, { t: dm(d), c: C.mut }, ...(o.stage ? [{ t: o.stage, s: 10.5, c: C.g }] : [])], irrT(o) ? L(irrT(o)) : [],
       ferts(o).flatMap(x => [{ t: ferT(x), b: 1 }, ...(S.optAct && c.area && num(x.q) ? [{ t: `إجمالي المساحة: ${fmt(num(x.q) * c.area)} ${unitOf(x.n)}`, s: 11, c: C.mut }] : [])]),
-      sprs(o).flatMap(x => [{ t: sprT(x), b: 1 }, ...(sprTot(x) ? [{ t: `على ${fmt(num(x.k))} لتر مياه = ${big(sprTot(x), x.u)}`, s: 11, c: C.mut }] : [])]),
+      [...(sprs(o).length ? [{ t: tankT(o), b: 1, c: '#92500a' }] : []), ...sprs(o).flatMap(x => [{ t: sprT(x), b: 1 }, ...(sprTot(x, o) ? [{ t: `الإجمالي: ${big(sprTot(x, o), x.u)}`, s: 11, c: C.mut }] : [])])],
       [...(o.mech ? [{ t: o.mech, b: 1 }] : []), ...(o.notes ? [{ t: o.notes }] : [])]]) }));
   if (S.optTot && secs.length) {
     const by = (r, u) => Object.entries(r.by).map(([c, q]) => `${c}: ${u ? big(q, u) : fmt(q)}`).join(' — ');
@@ -324,7 +336,7 @@ function waText(f) {
   let t = `*AGRITIME*\n*${farmTitle(f)}* — برنامج الري والتسميد والرش\n${rngTxt()}\n`;
   secsOf(f).forEach(({ c, rows }) => { t += `\n*${c.name}*${c.area ? ` (${fmt(c.area)} فدان)` : ''}\n`;
     rows.forEach(({ d, o }) => { t += `\n▪ *${dayName(d)} ${dm(d)}*\n`; if (irrT(o)) t += `الري: ${irrT(o)}\n`; ferts(o).forEach(x => { t += `تسميد: ${ferT(x)}${S.optAct && c.area && num(x.q) ? ` (الإجمالي ${fmt(num(x.q) * c.area)} ${unitOf(x.n)})` : ''}\n`; });
-      sprs(o).forEach(x => { t += `رش: ${sprT(x)}${sprTot(x) ? ` على ${fmt(num(x.k))} لتر = ${big(sprTot(x), x.u)}` : ''}\n`; }); if (o.mech) t += `معاملات: ${o.mech}\n`; if (o.notes) t += `ملاحظات: ${o.notes}\n`; }); });
+      if (sprs(o).length) t += `الرش: ${tankT(o)}\n`; sprs(o).forEach(x => { t += `- ${sprT(x)}${sprTot(x, o) ? ` (الإجمالي ${big(sprTot(x, o), x.u)})` : ''}\n`; }); if (o.mech) t += `معاملات: ${o.mech}\n`; if (o.notes) t += `ملاحظات: ${o.notes}\n`; }); });
   return t;
 }
 const fileName = (f, x) => `${farmTitle(f)} ${S.from.split('-').reverse().join('-')} الى ${S.to.split('-').reverse().join('-')}.${x}`.replace(/[\\/:*?"<>|]/g, '-');
@@ -332,7 +344,7 @@ function download(blob, name) { const a = document.createElement('a'); a.href = 
 function issues(f) {
   const r = []; secsOf(f).forEach(({ c, rows }) => rows.forEach(({ d, o }) => { const w = `${c.name} — ${dayName(d)} ${dm(d)}: `;
     o.f.forEach(x => { if (x.n && !num(x.q)) r.push(w + x.n + ' من غير كمية'); if (!x.n && x.q) r.push(w + 'كمية سماد من غير اسم (مش هتظهر)'); });
-    o.s.forEach(x => { if (x.n && !num(x.q)) r.push(w + x.n + ' من غير كمية'); else if (x.n && !num(x.k)) r.push(w + x.n + ' من غير عدد لترات المياه'); if (!x.n && (x.q || x.k)) r.push(w + 'كمية رش من غير اسم (مش هتظهر)'); }); }));
+    o.s.forEach(x => { if (x.n && !num(x.q)) r.push(w + x.n + ' من غير كمية'); if (!x.n && x.q) r.push(w + 'كمية رش من غير اسم (مش هتظهر)'); }); if (sprs(o).length && !num(o.tk)) r.push(w + 'الرش من غير عدد الملوات'); }));
   f.crops.forEach(c => { if (!c.area && get && secsOf(f).some(s => s.c === c)) r.push(c.name + ': المساحة مش متسجلة، فالإجماليات مش محسوبة'); }); return r;
 }
 let PF = null, sendRun = 0;
@@ -360,12 +372,12 @@ async function share() {
 }
 async function excel(f) {
   if (!window.XLSX) { try { await new Promise((y, n) => { const s = document.createElement('script'); s.src = 'vendor/xlsx.mini.min.js'; s.onload = y; s.onerror = n; document.head.append(s); }); } catch (e) { toast('مقدرتش أحمّل أداة Excel'); return; } }
-  const T = totals(f, inRng), A = [['المزرعة', 'المحصول', 'المساحة (فدان)', 'اليوم', 'التاريخ', 'المرحلة', 'الري', 'نوع العملية', 'الصنف', 'الكمية', 'الوحدة', 'لترات المياه', 'الإجمالي', 'وحدة الإجمالي', 'معاملات ميكانيكية', 'ملاحظات']];
+  const T = totals(f, inRng), A = [['المزرعة', 'المحصول', 'المساحة (فدان)', 'اليوم', 'التاريخ', 'المرحلة', 'الري', 'نوع العملية', 'الصنف', 'الكمية', 'الوحدة', 'عدد الملوات', 'سعة الملوة (لتر)', 'الإجمالي', 'وحدة الإجمالي', 'معاملات ميكانيكية', 'ملاحظات']];
   secsOf(f).forEach(({ c, rows }) => rows.forEach(({ d, o }) => { const b = [f.name, c.name, c.area || '', dayName(d), dmy(d), o.stage, irrT(o)], z = [o.mech, o.notes], n = A.length;
-    ferts(o).forEach(x => A.push([...b, 'تسميد', x.n, num(x.q) || '', unitOf(x.n) + '/فدان', '', num(x.q) * c.area ? +fmt(num(x.q) * c.area) : '', unitOf(x.n), ...z]));
-    sprs(o).forEach(x => A.push([...b, 'رش', x.n, num(x.q) || '', x.u + '/لتر', num(x.k) || '', sprTot(x) ? +fmt(sprTot(x)) : '', x.u, ...z])); if (A.length === n) A.push([...b, '', '', '', '', '', '', '', ...z]); }));
+    ferts(o).forEach(x => A.push([...b, 'تسميد', x.n, num(x.q) || '', unitOf(x.n) + '/فدان', '', '', num(x.q) * c.area ? +fmt(num(x.q) * c.area) : '', unitOf(x.n), ...z]));
+    sprs(o).forEach(x => A.push([...b, 'رش', x.n, num(x.q) || '', x.u + '/ملوة', num(o.tk) || '', cap(o), sprTot(x, o) ? +fmt(sprTot(x, o)) : '', x.u, ...z])); if (A.length === n) A.push([...b, '', '', '', '', '', '', '', '', ...z]); }));
   const wb = XLSX.utils.book_new(), add = (a, w, n) => { const s = XLSX.utils.aoa_to_sheet(a); s['!cols'] = w.map(x => ({ wch: x })); XLSX.utils.book_append_sheet(wb, s, n); };
-  add(A, [12, 14, 10, 10, 12, 16, 18, 10, 26, 9, 12, 10, 10, 10, 22, 30], 'البرنامج');
+  add(A, [12, 14, 10, 10, 12, 16, 18, 10, 26, 9, 12, 10, 12, 10, 10, 22, 30], 'البرنامج');
   if (T.F.size) add([['السماد', 'الإجمالي', 'الوحدة'], ...[...T.F].map(([n, r]) => [n, +fmt(sum(r.by)), r.u])], [28, 12, 10], 'إجمالي الأسمدة');
   if (T.P.size) add([['الصنف', 'الإجمالي', 'الوحدة'], ...[...T.P.values()].map(r => [r.n, +fmt(sum(r.by)), r.u])], [28, 12, 10], 'إجمالي الرش');
   wb.Workbook = { Views: [{ RTL: true }] }; download(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName(f, 'xlsx'));
@@ -377,7 +389,7 @@ function vTot(v, f) {
   const us = f.crops.filter(c => T.U[c.name].some(x => x));
   v.innerHTML = `<div class="chips"><button class="${S.totAll ? '' : 'on'}" data-act="tr">فترة محددة</button><button class="${S.totAll ? 'on' : ''}" data-act="ta">كل المسجل</button></div>${S.totAll ? '' : rngBar()}
     <div class="card"><h2>الأسمدة المطلوبة على المساحة</h2>${T.F.size ? `<div class="tw"><table><tr><th>السماد</th><th class="tot">الإجمالي</th>${th}</tr>${[...T.F].sort((a, b) => sum(b[1].by) - sum(a[1].by)).map(([n, r]) => `<tr><td>${esc(n)}</td><td class="tot">${g(sum(r.by) ? fmt(sum(r.by)) + ' ' + r.u : '')}</td>${cs.map(c => `<td>${g(r.by[c.name] ? fmt(r.by[c.name]) : '')}</td>`).join('')}</tr>`).join('')}</table></div>` : '<div class="mut">مفيش تسميد مسجل.</div>'}</div>
-    <div class="card"><h2>أصناف الرش المطلوبة</h2>${T.P.size ? `<div class="tw"><table><tr><th>الصنف</th><th class="tot">الإجمالي</th>${th}</tr>${[...T.P.values()].map(r => `<tr><td>${esc(r.n)}</td><td class="tot">${big(sum(r.by), r.u)}</td>${cs.map(c => `<td>${g(r.by[c.name] ? big(r.by[c.name], r.u) : '')}</td>`).join('')}</tr>`).join('')}</table></div>` : '<div class="mut">مفيش رش محسوب.</div>'}${T.noK.size ? `<p class="mut">مش محسوب لأن لترات المياه ناقصة: ${[...T.noK].map(esc).join('، ')}</p>` : ''}</div>
+    <div class="card"><h2>أصناف الرش المطلوبة</h2>${T.P.size ? `<div class="tw"><table><tr><th>الصنف</th><th class="tot">الإجمالي</th>${th}</tr>${[...T.P.values()].map(r => `<tr><td>${esc(r.n)}</td><td class="tot">${big(sum(r.by), r.u)}</td>${cs.map(c => `<td>${g(r.by[c.name] ? big(r.by[c.name], r.u) : '')}</td>`).join('')}</tr>`).join('')}</table></div>` : '<div class="mut">مفيش رش محسوب.</div>'}${T.noK.size ? `<p class="mut">مش محسوب لأن عدد الملوات ناقص: ${[...T.noK].map(esc).join('، ')}</p>` : ''}</div>
     <div class="card"><h2>وحدات العناصر (وحدة/فدان)</h2>${us.length ? `<div class="tw"><table><tr><th>المحصول</th>${ELS.map(e => `<th dir="ltr">${e}</th>`).join('')}</tr>${us.map(c => `<tr><td>${esc(c.name)}</td>${T.U[c.name].map(x => `<td>${g(x ? fmt(Math.round(x * 100) / 100) : '')}</td>`).join('')}</tr>`).join('')}</table></div>` : '<div class="mut">مفيش أسمدة ليها نسب عناصر مسجلة.</div>'}${T.miss.size ? `<p class="mut">أصناف من غير نسب عناصر (مش محسوبة): ${[...T.miss].map(esc).join('، ')}. تقدر تكتب نسبها من الإعدادات.</p>` : ''}</div>`;
 }
 
@@ -422,7 +434,7 @@ view.addEventListener('click', e => {
   if (!c) commit();
   ({ prev: () => setRange(plus(S.from, -n), plus(S.to, -n)), next: () => setRange(plus(S.from, n), plus(S.to, n)), crop: () => { S.crop = b.dataset.c; render(true); }, goset: () => { S.tab = 'set'; render(); }, gosend: () => { S.tab = 'send'; render(); }, copy: openCopy,
     addf: () => { const l = $('.fl', c); if (l.children.length >= NF) toast('أقصى عدد ٦'); else l.insertAdjacentHTML('beforeend', fRow({ n: '', q: '' })); },
-    adds: () => { const l = $('.sl', c), p = $$('.sr', c).pop(); if (l.children.length >= NS) toast('أقصى عدد ٦'); else l.insertAdjacentHTML('beforeend', sRow({ n: '', q: '', u: 'مل', k: p ? $('[data-k=k]', p).value : '' })); },
+    adds: () => { const l = $('.sl', c), x = { tk: clean($('[data-k=tk]', c).value), cap: '' }; if (l.children.length >= NS) toast('أقصى عدد ٦'); else l.insertAdjacentHTML('beforeend', sRow({ n: '', q: '', u: 'مل' }, x)); },
     clear: () => { if (!confirm('تمسح برنامج اليوم ده؟')) return; dayC.delete(c); putDays(S.fid, [{ crop: S.crop, date: c.dataset.d, o: blank() }]); c.outerHTML = dayCard(c.dataset.d, null, true); },
     copyprev: () => { commit(); const o = get(S.crop, plus(c.dataset.d, -1)); if (empty(o)) return toast('اليوم اللي قبله فاضي'); if (!empty(get(S.crop, c.dataset.d)) && !confirm('اليوم ده عليه برنامج. تبدله؟')) return; const x = structuredClone(o); putDays(S.fid, [{ crop: S.crop, date: c.dataset.d, o: x }]); c.outerHTML = dayCard(c.dataset.d, x, true); },
     open: () => { S.crop = b.dataset.c; S.tab = 'prog'; render(); $$('.day').forEach(x => { x.open = x.dataset.d === b.dataset.d; if (x.open) x.scrollIntoView({ block: 'center' }); }); },
@@ -432,7 +444,14 @@ view.addEventListener('click', e => {
     item: () => openItem(itemOf(b.dataset.n)), out: () => { if (box().length) return toast('فيه تعديلات لسه ماتبعتتش للشيت — وصّل نت الأول'); if (!confirm('تفصل الشيت عن الجهاز ده؟ هتحتاج الرابط عشان ترجع تدخل.')) return; LS.del('ag_api'); LS.del('ag_data'); API = ''; showLogin(); } }[b.dataset.act] || (() => {}))();
 });
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+// نسخة جديدة نزلت: الأب يتحدّث لوحده أول ما يبقى مش في نص الكتابة
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const had = !!navigator.serviceWorker.controller; let fresh = false;
+  const swap = () => { if (!fresh || dayT || dayC.size || setDirty || $('.modal') || /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) return; fresh = false; location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { commit(); swap(); } });
+  navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+}
 // لينك التشغيل لأول مرة: …/agritime-counseling/#k=كود_الديبلوي — بيتحفظ على الجهاز وبيتشال من العنوان
 const hk = (location.hash.match(/^#k=([\w-]{20,})$/) || [])[1]; if (hk) history.replaceState(null, '', location.pathname);
 if (!hk && API && loadLocal()) { start(); refresh(); } else { showLogin(); if (hk) { $('#lApi').value = `https://script.google.com/macros/s/${hk}/exec`; connect($('#lApi').value); } else if (API) connect(API); }
