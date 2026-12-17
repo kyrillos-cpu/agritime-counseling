@@ -1,8 +1,8 @@
 /* AGRITIME FOR AGRICULTURAL COUNSELING — سيرفر الشيت (Apps Script)
    الكود ده بيتحط من جوه الشيت نفسه: Extensions > Apps Script
-   الكود السري بيتكتب في تاب "الإعدادات" قدام خانة "الكود السري" — مش هنا. */
+   رابط الـ Web app هو مفتاح البيانات: ماتنشروش ومايتحطش في GitHub. */
 
-const T = { farms: 'المزارع', crops: 'المحاصيل', prog: 'البرنامج', items: 'الأصناف', stages: 'المراحل', set: 'الإعدادات' };
+const T = { farms: 'المزارع', crops: 'المحاصيل', prog: 'البرنامج', items: 'الأصناف', stages: 'المراحل' };
 const HEAD = {
   farms: ['كود المزرعة', 'اسم المزرعة', 'اسم المسئول', 'واتساب'],
   crops: ['كود المزرعة', 'المزرعة', 'المحصول', 'المساحة (فدان)'],
@@ -10,8 +10,7 @@ const HEAD = {
     'سماد 1', 'كمية 1', 'سماد 2', 'كمية 2', 'سماد 3', 'كمية 3', 'سماد 4', 'كمية 4', 'سماد 5', 'كمية 5', 'سماد 6', 'كمية 6',
     'نوع الرش', 'كمية الرش (لكل لتر)', 'وحدة الرش', 'عدد اللترات', 'المعاملات الميكانيكية', 'ملاحظات'],
   items: ['الصنف', 'النوع', 'الوحدة', 'N %', 'P2O5 %', 'K2O %', 'CaO %', 'MgO %'],
-  stages: ['مراحل النمو'],
-  set: ['الإعداد', 'القيمة']
+  stages: ['مراحل النمو']
 };
 
 function doGet() { return out_({ ok: true, app: 'AGRITIME', msg: 'السيرفر شغال' }); }
@@ -20,8 +19,6 @@ function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (x) { return out_({ ok: false, error: 'طلب غير مفهوم' }); }
   try {
-    const bad = checkCode_(req.code);
-    if (bad) { Utilities.sleep(700); return out_({ ok: false, auth: true, error: bad }); }
     if (req.action === 'getAll') return out_({ ok: true, data: getAll_() });
     if (req.action === 'batch') {
       const lock = LockService.getScriptLock();
@@ -36,14 +33,12 @@ function doPost(e) {
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 function str_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
-function digits_(s) { return str_(s).replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 1632; }); }
 
 function sheet_(k) {
   let sh = ss_().getSheetByName(T[k]);
   if (!sh) {
     sh = ss_().insertSheet(T[k]); sh.setRightToLeft(true); sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, HEAD[k].length).setValues([HEAD[k]]).setFontWeight('bold');
-    if (k === 'set') sh.getRange(2, 1).setValue('الكود السري');
   }
   return sh;
 }
@@ -54,11 +49,6 @@ function rows_(k) {
   return sh.getRange(2, 1, n - 1, w).getValues().map(function (r) {
     return r.map(function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : str_(v); });
   });
-}
-function checkCode_(c) {
-  const r = rows_('set').filter(function (x) { return x[0] === 'الكود السري'; })[0], code = r ? digits_(r[1]) : '';
-  if (code.length < 6) return 'اكتب الكود السري (٦ حروف أو أرقام على الأقل) في تاب "الإعدادات" في الشيت الأول';
-  return digits_(c) === code ? '' : 'الكود السري غلط';
 }
 function getAll_() { return { farms: rows_('farms'), crops: rows_('crops'), prog: rows_('prog'), items: rows_('items'), stages: rows_('stages') }; }
 

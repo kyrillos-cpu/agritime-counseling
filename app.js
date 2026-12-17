@@ -1,6 +1,5 @@
 'use strict';
-// رابط الـ Web app بتاع Apps Script. لو فاضي الأب بيطلبه مرة واحدة في شاشة الدخول.
-const API_DEFAULT = '';
+// رابط الـ Web app هو مفتاح البيانات، فبيتحفظ على جهازك بس ومايتكتبش هنا (المشروع ده عام).
 
 /* ================= أدوات ================= */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -23,7 +22,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 
 /* ================= البيانات ================= */
 const NF = 6, NS = 6, SU = ['مل', 'لتر', 'جم', 'كجم'], ELS = ['N', 'P₂O₅', 'K₂O', 'CaO', 'MgO'];
-let API = API_DEFAULT || LS.get('ag_api', ''), CODE = LS.get('ag_code', '');
+let API = LS.get('ag_api', '');
 const S = { farms: [], items: [], stages: [], prog: new Map(), fid: LS.get('ag_fid', ''), tab: 'prog', crop: '', from: '', to: '', totAll: false, optTot: true, optAct: true };
 const key = (f, c, d) => f + '|' + c + '|' + d;
 const farm = () => S.farms.find(f => f.id === S.fid);
@@ -66,9 +65,9 @@ function loadLocal() { const d = LS.get('ag_data', null); if (!d) return false; 
 let sending = false, lastErr = '', noNet = false, flushT;
 const box = () => LS.get('ag_outbox', []);
 async function post(body) {
-  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code: CODE, ...body }) });
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
   let j; try { j = JSON.parse(await r.text()); } catch (e) { throw new Error('الرابط مارجعش رد مفهوم — راجع إعدادات الـ Deploy'); }
-  if (!j.ok) { const e = new Error(j.error || 'حصل خطأ'); e.auth = !!j.auth; throw e; }
+  if (!j.ok) { throw new Error(j.error || 'حصل خطأ'); }
   return j;
 }
 function queue(op) {
@@ -80,13 +79,13 @@ function queue(op) {
   saveLocal(); syncUI(); clearTimeout(flushT); flushT = setTimeout(flush, 1200);
 }
 async function flush() {
-  if (sending || !API || !CODE || navigator.onLine === false) { syncUI(); return; }
+  if (sending || !API || navigator.onLine === false) { syncUI(); return; }
   const ops = box().slice(0, 40); if (!ops.length) { syncUI(); return; }
   sending = true; syncUI();
   try {
     await post({ action: 'batch', ops });
     const ids = new Set(ops.map(o => o.id)); LS.set('ag_outbox', box().filter(o => !ids.has(o.id))); lastErr = ''; noNet = false;
-  } catch (e) { noNet = e instanceof TypeError; lastErr = noNet ? '' : e.message; sending = false; syncUI(); if (e.auth) showLogin(e.message); return; }
+  } catch (e) { noNet = e instanceof TypeError; lastErr = noNet ? '' : e.message; sending = false; syncUI(); return; }
   sending = false; syncUI(); if (box().length) flush();
 }
 async function refresh(loud) {
@@ -99,7 +98,7 @@ async function refresh(loud) {
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName) || $('.modal');
     if (was !== JSON.stringify(LS.get('ag_data', null)) && !typing) render(true);
     if (loud) toast('اتحدّث من الشيت');
-  } catch (e) { if (e.auth) showLogin(e.message); else if (loud) toast(e instanceof TypeError ? 'مفيش نت' : e.message); }
+  } catch (e) { if (loud) toast(e instanceof TypeError ? 'مفيش نت' : e.message); }
 }
 function syncUI() {
   const b = $('#sync'), n = box().length;
@@ -113,17 +112,17 @@ window.addEventListener('pagehide', () => commit());
 setInterval(() => { if (box().length) flush(); }, 25000);
 
 /* ================= الدخول ================= */
-function showLogin(msg) { $('#app').hidden = true; $('#login').hidden = false; $('#lApiWrap').hidden = !!API_DEFAULT; $('#lApi').value = API; $('#lErr').textContent = msg || ''; }
-$('#lGo').onclick = async () => {
-  const old = [API, CODE], b = $('#lGo'); API = API_DEFAULT || $('#lApi').value.trim(); CODE = $('#lCode').value.trim();
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(API) && !window.AG_TEST) { $('#lErr').textContent = 'الرابط لازم يبدأ بـ script.google.com وينتهي بـ exec'; [API, CODE] = old; return; }
-  if (!CODE) { $('#lErr').textContent = 'اكتب الكود السري'; [API, CODE] = old; return; }
+function showLogin(msg) { $('#app').hidden = true; $('#login').hidden = false; $('#lApi').value = API; $('#lErr').textContent = msg || ''; }
+const API_OK = u => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u) || !!window.AG_TEST;
+async function connect(url) {
+  const old = API, b = $('#lGo'); API = url.trim();
+  if (!API_OK(API)) { $('#lErr').textContent = 'الرابط لازم يبدأ بـ script.google.com وينتهي بـ exec'; API = old; return; }
   b.disabled = true; $('#lErr').textContent = '';
-  try { const d = (await post({ action: 'getAll' })).data; LS.set('ag_api', API); LS.set('ag_code', CODE); if (!box().length) { applyServer(d); saveLocal(); } else loadLocal(); $('#lCode').value = ''; start(); flush(); }
-  catch (e) { [API, CODE] = old; $('#lErr').textContent = e instanceof TypeError ? 'مقدرتش أوصل للشيت — راجع النت والرابط' : e.message; }
+  try { const d = (await post({ action: 'getAll' })).data; LS.set('ag_api', API); if (!box().length) { applyServer(d); saveLocal(); } else loadLocal(); start(); flush(); }
+  catch (e) { $('#lErr').textContent = e instanceof TypeError ? 'مقدرتش أوصل للشيت — راجع النت والرابط' : e.message; API = old; }
   b.disabled = false;
-};
-$('#lCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#lGo').click(); });
+}
+$('#lGo').onclick = () => connect($('#lApi').value);
 function start() { $('#login').hidden = true; $('#app').hidden = false; loadRange(); syncUI(); render(); }
 
 /* ================= الفترة ================= */
@@ -356,7 +355,7 @@ function vSet(v, f) {
     <h2 style="margin-top:14px">المحاصيل والمساحات</h2><div id="crs">${f.crops.length ? f.crops.map(cRow).join('') : cRow()}</div><button class="link" data-act="addc">＋ محصول</button>
     <div class="r2"><button class="btn" data-act="savef">حفظ</button><button class="btn warn" data-act="delf">حذف المزرعة</button></div></div>
     <div class="card"><h2>الأصناف ونسب العناصر</h2><input id="iq" placeholder="ابحث عن صنف…" aria-label="بحث في الأصناف"><div id="il"></div></div>
-    <div class="card"><button class="btn sec sm" data-act="out">خروج من الأب</button></div>`; itemList('');
+    <div class="card"><button class="btn sec sm" data-act="out">فصل الشيت عن الجهاز ده</button></div>`; itemList('');
 }
 function itemList(q) { const L = S.items.filter(x => norm(x.name).includes(norm(q))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); $('#il').innerHTML = L.slice(0, 25).map(x => `<button class="item" data-act="item" data-n="${esc(x.name)}"><span>${esc(x.name)}</span><small class="mut" dir="ltr">${x.an.some(n => n) ? x.an.map(fmt).join(' - ') : ''} ${esc(x.unit)}</small></button>`).join('') + (L.length > 25 ? `<p class="mut">و${L.length - 25} صنف كمان — اكتب في البحث.</p>` : ''); }
 function openItem(x) {
@@ -394,8 +393,10 @@ view.addEventListener('click', e => {
     share, dl: () => PF && download(PF.file, PF.file.name), xls: () => excel(f), txt: () => window.open('https://wa.me/' + waPhone(f.phone) + '?text=' + encodeURIComponent(waText(f)), '_blank', 'noopener'),
     tr: () => { S.totAll = false; render(); }, ta: () => { S.totAll = true; render(); }, addc: () => { setDirty = true; $('#crs').insertAdjacentHTML('beforeend', cRow()); $$('.cn').pop().focus(); }, delc: () => { setDirty = true; b.closest('.croprow').remove(); }, savef: () => saveFarm(f),
     delf: () => { if (!confirm(`تحذف ${farmTitle(f)} من الأب؟ البرنامج المسجل ليها بيفضل في الشيت.`)) return; S.farms = S.farms.filter(x => x !== f); queue({ action: 'deleteFarm', id: f.id }); S.fid = ''; setDirty = false; fix(); loadRange(); render(); },
-    item: () => openItem(itemOf(b.dataset.n)), out: () => { if (box().length) return toast('فيه تعديلات لسه ماتبعتتش للشيت — وصّل نت الأول'); if (!confirm('تخرج من الأب على الجهاز ده؟')) return; LS.del('ag_code'); LS.del('ag_data'); CODE = ''; showLogin(); } }[b.dataset.act] || (() => {}))();
+    item: () => openItem(itemOf(b.dataset.n)), out: () => { if (box().length) return toast('فيه تعديلات لسه ماتبعتتش للشيت — وصّل نت الأول'); if (!confirm('تفصل الشيت عن الجهاز ده؟ هتحتاج الرابط عشان ترجع تدخل.')) return; LS.del('ag_api'); LS.del('ag_data'); API = ''; showLogin(); } }[b.dataset.act] || (() => {}))();
 });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-if (API && CODE && loadLocal()) { start(); refresh(); } else showLogin();
+// لينك التشغيل لأول مرة: …/agritime-counseling/#k=كود_الديبلوي — بيتحفظ على الجهاز وبيتشال من العنوان
+const hk = (location.hash.match(/^#k=([\w-]{20,})$/) || [])[1]; if (hk) history.replaceState(null, '', location.pathname);
+if (!hk && API && loadLocal()) { start(); refresh(); } else { showLogin(); if (hk) { $('#lApi').value = `https://script.google.com/macros/s/${hk}/exec`; connect($('#lApi').value); } else if (API) connect(API); }
