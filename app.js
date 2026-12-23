@@ -58,7 +58,7 @@ function applyServer(d) {
   S.farms = d.farms.filter(r => r[0] && r[1]).map(r => ({ id: r[0], name: r[1], contact: r[2], phone: r[3], crops: d.crops.filter(c => c[0] === r[0] && c[2]).map(c => ({ name: c[2], area: num(c[3]) })) }));
   S.items = d.items.filter(r => r[0]).map(r => ({ name: r[0], type: r[1], unit: r[2] || 'كجم', an: r.slice(3, 8).map(num) }));
   S.stages = d.stages.map(r => r[0]).filter(Boolean);
-  S.notes = (d.notes || []).filter(r => r[0] && r[5]).map(r => ({ id: r[0], fid: r[1], date: r[3], crop: r[4], text: r[5], done: r[6] === DONE }));
+  S.notes = (d.notes || []).filter(r => r[0] && r[5]).map(r => ({ id: r[0], fid: r[1], date: r[3], crop: r[4], text: r[5], done: r[6] === DONE, send: (String(r[6]).match(SEND_RE) || [])[1] || '' }));
   S.prog = new Map(); d.prog.forEach(r => { if (r[0] && r[2] && r[3]) S.prog.set(key(r[0], r[2], r[3]), rowToObj(r)); });
   fix();
 }
@@ -272,13 +272,17 @@ function openCopy() {
 /* ================= ملاحظات الزيارة =================
    ملاحظات خاصة بيك وانت بتلف في المزرعة: بتظهر فوق البرنامج، ومابتدخلش في الـ PDF أو الرسالة. */
 const DONE = 'اتاخد بيها';
-const noteRow = n => [n.id, n.fid, (S.farms.find(f => f.id === n.fid) || {}).name || '', n.date, n.crop, n.text, n.done ? DONE : ''];
+// ملاحظة متعلّم عليها «تتبعت» بتدخل الـ PDF والرسالة للأسبوع اللي اتعلّمت فيه. بتتكتب في عمود الحالة: «تتبعت للمزرعة 2026-12-26»
+const SEND = 'تتبعت للمزرعة', SEND_RE = /تتبعت للمزرعة (\d{4}-\d{2}-\d{2})/;
+const sentOf = f => S.notes.filter(n => n.fid === f.id && n.send && inRng(n.send)).sort((a, b) => a.date.localeCompare(b.date));
+const noteRow = n => [n.id, n.fid, (S.farms.find(f => f.id === n.fid) || {}).name || '', n.date, n.crop, n.text, n.send ? SEND + ' ' + n.send : n.done ? DONE : ''];
 const saveNote = n => queue({ action: 'saveNote', row: noteRow(n) });
 const notesOf = () => S.notes.filter(n => n.fid === S.fid).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-const noteCard = n => `<div class="note ${n.done ? 'done' : ''}"><label class="ck"><input type="checkbox" data-nd="${esc(n.id)}" ${n.done ? 'checked' : ''} aria-label="اتاخد بيها"></label><button class="nt" data-act="nedit" data-id="${esc(n.id)}"><small>${dayName(n.date)} ${dmy(n.date)} · ${esc(n.crop || 'المزرعة كلها')}</small>${esc(n.text)}</button></div>`;
+const noteCard = n => `<div class="note ${n.done ? 'done' : ''}"><button class="ne" data-act="nedit" data-id="${esc(n.id)}" aria-label="تعديل الملاحظة">✏️ تعديل</button><label class="ck"><input type="checkbox" data-nd="${esc(n.id)}" ${n.done ? 'checked' : ''} aria-label="اتاخد بيها"></label><button class="nt" data-act="nedit" data-id="${esc(n.id)}"><small>${dayName(n.date)} ${dmy(n.date)} · ${esc(n.crop || 'المزرعة كلها')}</small>${esc(n.text)}${n.send ? `<span class="tg s">بتتبعت للمزرعة</span>` : ''}</button></div>`;
+const progCard = n => `<label class="note pnote ${n.send ? 'on' : ''}"><input type="checkbox" data-ns="${esc(n.id)}" ${n.send ? 'checked' : ''}><span class="nt"><small>${dayName(n.date)} ${dmy(n.date)} · ${esc(n.crop || 'المزرعة كلها')}</small>${esc(n.text)}</span></label>`;
 function progNotes() {
-  const L = notesOf().filter(n => !n.done && (!n.crop || n.crop === S.crop)); if (!L.length) return '';
-  return `<details class="card pn" open><summary>ملاحظات الزيارة (${L.length})</summary>${L.map(noteCard).join('')}<p class="mut">علّم على الملاحظة لما تاخد بيها في البرنامج. الملاحظات دي ليك إنت، مابتتبعتش للمزرعة.</p></details>`;
+  const L = notesOf().filter(n => (!n.crop || n.crop === S.crop) && (n.send ? inRng(n.send) : !n.done)); if (!L.length) return '';
+  return `<details class="card pn" open><summary>ملاحظات الزيارة (${L.length})</summary><p class="mut" style="margin:4px 0">علّم ✓ على الملاحظة اللي عايزها تتبعت للمزرعة مع برنامج الفترة دي. الباقي بيفضل ليك إنت.</p>${L.map(progCard).join('')}<p class="mut">تعديل الكلام نفسه من تاب «ملاحظات».</p></details>`;
 }
 const draftKey = () => 'ag_nd_' + S.fid;
 function vNotes(v, f) {
@@ -363,6 +367,8 @@ function docOf(f) {
       ferts(o).flatMap(x => [{ t: ferT(x), b: 1 }, ...(S.optAct && c.area && num(x.q) ? [{ t: `إجمالي المساحة: ${fmt(num(x.q) * c.area)} ${unitOf(x.n)}`, s: 11, c: C.mut }] : [])]),
       [...(sprs(o).length ? [{ t: tankT(o), b: 1, c: '#92500a' }] : []), ...sprs(o).flatMap(x => [{ t: sprT(x), b: 1 }, ...(sprTot(x, o) ? [{ t: `الإجمالي: ${big(sprTot(x, o), x.u)}`, s: 11, c: C.mut }] : [])])],
       [...(o.mech ? [{ t: o.mech, b: 1 }] : []), ...(o.notes ? [{ t: o.notes }] : [])]]) }));
+  const sn = sentOf(f);
+  if (sn.length) out.push({ title: 'ملاحظات وتوصيات', cols: [{ t: 'المحصول', w: .24 }, { t: 'الملاحظة', w: .76 }], rows: sn.map(n => [[{ t: n.crop || 'المزرعة كلها', b: 1 }], L(n.text)]) });
   if (S.optTot && secs.length) {
     const by = (r, u) => Object.entries(r.by).map(([c, q]) => `${c}: ${u ? big(q, u) : fmt(q)}`).join(' — ');
     const FF = [...T.F].filter(([, r]) => sum(r.by) > 0);
@@ -376,6 +382,7 @@ function waText(f) {
   secsOf(f).forEach(({ c, rows }) => { t += `\n*${c.name}*${c.area ? ` (${fmt(c.area)} فدان)` : ''}\n`;
     rows.forEach(({ d, o }) => { t += `\n▪ *${dayName(d)} ${dm(d)}*\n`; if (irrT(o)) t += `الري: ${irrT(o)}\n`; ferts(o).forEach(x => { t += `تسميد: ${ferT(x)}${S.optAct && c.area && num(x.q) ? ` (الإجمالي ${fmt(num(x.q) * c.area)} ${unitOf(x.n)})` : ''}\n`; });
       if (sprs(o).length) t += `الرش: ${tankT(o)}\n`; sprs(o).forEach(x => { t += `- ${sprT(x)}${sprTot(x, o) ? ` (الإجمالي ${big(sprTot(x, o), x.u)})` : ''}\n`; }); if (o.mech) t += `معاملات: ${o.mech}\n`; if (o.notes) t += `ملاحظات: ${o.notes}\n`; }); });
+  const sn = sentOf(f); if (sn.length) { t += `\n*ملاحظات وتوصيات*\n`; sn.forEach(n => { t += `- ${n.crop ? n.crop + ': ' : ''}${n.text}\n`; }); }
   return t;
 }
 const fileName = (f, x) => `${farmTitle(f)} ${S.from.split('-').reverse().join('-')} الى ${S.to.split('-').reverse().join('-')}.${x}`.replace(/[\\/:*?"<>|]/g, '-');
@@ -388,14 +395,14 @@ function issues(f) {
 }
 let PF = null, sendRun = 0;
 async function vSend(v, f) {
-  const run = ++sendRun; PF = null; const secs = secsOf(f), is = issues(f), n = secs.reduce((a, s) => a + s.rows.length, 0), ph = waPhone(f.phone);
-  v.innerHTML = rngBar() + (!secs.length ? `<div class="card">مفيش برنامج مسجل لـ${esc(farmTitle(f))} في الفترة دي. غيّر التاريخ أو سجّل البرنامج الأول.</div>` : `
+  const run = ++sendRun; PF = null; const secs = secsOf(f), sn = sentOf(f), is = issues(f), n = secs.reduce((a, s) => a + s.rows.length, 0), ph = waPhone(f.phone);
+  v.innerHTML = rngBar() + (!secs.length && !sn.length ? `<div class="card">مفيش برنامج مسجل لـ${esc(farmTitle(f))} في الفترة دي. غيّر التاريخ أو سجّل البرنامج الأول.</div>` : `
     ${is.length ? `<div class="warnb"><b>راجع قبل ما تبعت:</b><br>${is.slice(0, 8).map(esc).join('<br>')}${is.length > 8 ? `<br>و${is.length - 8} كمان` : ''}</div>` : ''}
-    <div class="card"><h2>${esc(farmTitle(f))}</h2><div class="mut">${secs.length} محصول · ${n} يوم عليه شغل</div>
+    <div class="card"><h2>${esc(farmTitle(f))}</h2><div class="mut">${secs.length} محصول · ${n} يوم عليه شغل${sn.length ? ` · ${sn.length} ملاحظة` : ''}</div>
     <label class="ck"><input type="checkbox" id="oAct" ${S.optAct ? 'checked' : ''}> اكتب الكمية على مساحة المحصول كلها</label><label class="ck"><input type="checkbox" id="oTot" ${S.optTot ? 'checked' : ''}> ضيف جدول إجمالي الأصناف المطلوبة</label>
     <div style="display:grid;gap:8px;margin-top:8px"><button class="btn wa" data-act="share" disabled>بجهّز الـ PDF…</button><div class="r2"><button class="btn sec sm" data-act="dl" disabled>تنزيل PDF</button><button class="btn sec sm" data-act="xls">تنزيل Excel</button></div>
     <button class="btn sec sm" data-act="txt">إرسال كرسالة نصية${ph ? ' لـ' + esc(f.contact || f.phone) : ''}</button></div></div><h2 style="font-size:15px;margin:4px 0 8px">شكل الملف</h2><div class="pages"></div>`);
-  if (!secs.length) return;
+  if (!secs.length && !sn.length) return;
   try {
     const pages = await PDF.render(docOf(f)), blob = await PDF.build(pages); if (run !== sendRun || S.tab !== 'send') return;
     PF = { file: new File([blob], fileName(f, 'pdf'), { type: 'application/pdf' }), f };
@@ -465,7 +472,8 @@ const view = $('#view');
 view.addEventListener('toggle', e => { const c = e.target; if (!c.matches || !c.matches('.day') || !c.isConnected) return; openD[c.open ? 'add' : 'delete'](key(S.fid, S.crop, c.dataset.d)); }, true);
 view.addEventListener('input', e => { const t = e.target, c = t.closest('.day'); if (t.matches('.pki')) pkShow(t); else if (c) touch(c); else if (t.id === 'nx' || t.id === 'nc') LS.set(draftKey(), { text: $('#nx').value, crop: $('#nc').value }); else if (t.id === 'iq') itemList(t.value); else if (t.closest('#fset')) setDirty = true; });
 view.addEventListener('change', e => { const t = e.target;
-  if (t.dataset.nd) { const x = S.notes.find(z => z.id === t.dataset.nd); commit(); x.done = t.checked; saveNote(x); render(true); return; }
+  if (t.dataset.ns) { const x = S.notes.find(z => z.id === t.dataset.ns); commit(); x.send = t.checked ? S.from : ''; if (t.checked) x.done = false; saveNote(x); t.closest('.pnote').classList.toggle('on', t.checked); return; }
+  if (t.dataset.nd) { const x = S.notes.find(z => z.id === t.dataset.nd); commit(); x.done = t.checked; if (t.checked) x.send = ''; saveNote(x); render(true); return; }
   if (t.id === 'hf' || t.id === 'ht') { if (!t.value) return; S[t.id] = t.value; if (S.ht < S.hf) { if (t.id === 'hf') S.ht = plus(S.hf, 6); else S.hf = S.ht; } render(true); return; }
   if (t.id === 'rf') { commit(); setRange(t.value, t.value && plus(t.value, diff(S.from, S.to))); } else if (t.id === 'rt') { commit(); if (t.value && t.value < S.from) { toast('النهاية لازم تكون بعد البداية'); t.value = S.to; } else setRange(S.from, t.value); }
   else if (t.id === 'oAct') { S.optAct = t.checked; render(true); } else if (t.id === 'oTot') { S.optTot = t.checked; render(true); }
