@@ -302,7 +302,7 @@ function editNote(n) {
   const f = farm(), cs = f.crops.map(c => c.name); if (n.crop && !cs.includes(n.crop)) cs.push(n.crop);
   const m = modal(`<h2>تعديل الملاحظة</h2><textarea id="ex" rows="5" aria-label="الملاحظة">${esc(n.text)}</textarea><div class="r2"><div><label>المحصول</label><select id="ec"><option value="">المزرعة كلها</option>${cs.map(c => `<option ${c === n.crop ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div><div><label>التاريخ</label><input type="date" id="ed" value="${n.date}"></div></div>
     <div class="r2"><button class="btn" id="es">حفظ</button><button class="btn sec" data-x>إلغاء</button></div><button class="btn warn sm" id="edl">حذف الملاحظة</button>`);
-  $('#es', m).onclick = () => { const t = $('#ex', m).value.trim(); if (!t) return toast('الملاحظة فاضية'); n.text = t; n.crop = $('#ec', m).value; n.date = $('#ed', m).value || n.date; saveNote(n); m.remove(); render(true); };
+  $('#es', m).onclick = () => { const t = $('#ex', m).value.trim(); if (!t) return toast('الملاحظة فاضية'); if (!confirm('تحفظ التعديل على الملاحظة دي؟')) return; n.text = t; n.crop = $('#ec', m).value; n.date = $('#ed', m).value || n.date; saveNote(n); m.remove(); render(true); };
   $('#edl', m).onclick = () => { if (!confirm('تحذف الملاحظة دي؟')) return; S.notes = S.notes.filter(x => x !== n); queue({ action: 'deleteNote', id: n.id }); m.remove(); render(true); };
 }
 
@@ -453,12 +453,13 @@ function itemList(q) { const L = S.items.filter(x => norm(x.name).includes(norm(
 function openItem(x) {
   const m = modal(`<h2>${esc(x.name)}</h2><div class="r2"><div><label>النوع</label><input id="it" value="${esc(x.type)}"></div><div><label>الوحدة</label><select id="iu">${['كجم', 'لتر'].map(u => `<option ${u === x.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div><div><label>نسب العناصر %</label><div class="an">${ELS.map((e, i) => `<div><label>${e}</label><input inputmode="decimal" aria-label="${e}" value="${x.an[i] || ''}"></div>`).join('')}</div></div>
     <div class="r2"><button class="btn" id="is">حفظ</button><button class="btn sec" data-x>إلغاء</button></div><button class="btn warn sm" id="idl">حذف الصنف من القايمة</button>`);
-  $('#is', m).onclick = () => { x.type = $('#it', m).value.trim(); x.unit = $('#iu', m).value; x.an = $$('.an input', m).map(i => num(i.value)); saveItem(x); m.remove(); itemList($('#iq').value); toast('اتحفظ'); };
+  $('#is', m).onclick = () => { if (!confirm('تحفظ التعديل على الصنف ده؟')) return; x.type = $('#it', m).value.trim(); x.unit = $('#iu', m).value; x.an = $$('.an input', m).map(i => num(i.value)); saveItem(x); m.remove(); itemList($('#iq').value); toast('اتحفظ'); };
   $('#idl', m).onclick = () => { if (!confirm('تحذف الصنف من القايمة؟ البرامج المسجلة بيه مش هتتأثر.')) return; S.items = S.items.filter(i => i !== x); queue({ action: 'deleteItem', name: x.name }); m.remove(); itemList($('#iq').value); };
 }
 function saveFarm(f) {
   const name = $('#fn').value.trim(), C = $$('.croprow').map(r => ({ name: $('.cn', r).value.replace(/\|/g, '/').trim(), area: num($('.ca', r).value), old: r.dataset.old })).filter(c => c.name);
   if (!name) return toast('اكتب اسم المزرعة'); if (new Set(C.map(c => c.name)).size !== C.length) return toast('فيه محصول مكرر');
+  if (!confirm('تحفظ التعديلات على بيانات المزرعة؟')) return;
   const gone = f.crops.filter(c => !C.some(x => x.old === c.name)).map(c => c.name); if (gone.length && !confirm(`هتشيل من المزرعة: ${gone.join('، ')}. البرنامج القديم بيفضل في الشيت. تكمل؟`)) return;
   const ren = {}; C.forEach(c => { if (c.old && c.old !== c.name) ren[c.old] = c.name; });
   if (Object.keys(ren).length) { const N = new Map(); S.prog.forEach((o, k) => { const [a, c, d] = k.split('|'); N.set(a === f.id && Object.hasOwn(ren, c) ? key(a, ren[c], d) : k, o); }); S.prog = N; if (Object.hasOwn(ren, S.crop)) S.crop = ren[S.crop];
