@@ -129,7 +129,8 @@ async function connect(url) {
   catch (e) { $('#lErr').textContent = e instanceof TypeError ? 'مقدرتش أوصل للشيت — راجع النت والرابط' : e.message; API = old; }
   b.disabled = false;
 }
-$('#lGo').onclick = () => connect($('#lApi').value);
+// يقبل رابط الشيت، أو رابط الأب اللي فيه #k=…
+$('#lGo').onclick = () => { const v = $('#lApi').value.trim(), k = (v.match(/#k=([\w-]{20,})/) || [])[1]; connect(k ? `https://script.google.com/macros/s/${k}/exec` : v); };
 function start() { $('#login').hidden = true; $('#app').hidden = false; loadRange(); syncUI(); render(); }
 
 /* ================= الفترة ================= */
